@@ -438,7 +438,7 @@ function render() {
   const views={home,index:directory,find:finder,saved:savedView,sources:sourceView,reader:()=>reader(params)};
   main.innerHTML=views[view]?views[view]():studyView(view,params);
   nav(view==='reader'?'index':(['roots','tafsir'].includes(view)||studyItems.some(i=>i[0]===view))?'study':view);
-  document.title=(main.querySelector('h1')?.textContent||'Home')+' · Pockett Quran';
+  document.title=(main.querySelector('h1')?.textContent||'Home')+' · Pocket Quran : Read and Listen';
   window.scrollTo(0,0);
   main.focus({preventScroll:true});
   if(view==='reader'){

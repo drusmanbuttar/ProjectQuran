@@ -28,7 +28,13 @@ jobs:
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(), reverse=True) if ".iOS-" in k for x in v if "iPhone" in x["name"]))')
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme ReaderLinkChecks -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" build-for-testing
+          app="$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
+          label=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$app/Info.plist")
+          test "$label" = "Pocket Quran : Read and Listen"
+          echo "Verified iOS display name $label"
           xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
       - name: Exercise the native prompt and verify both Ayah destinations
         run: |
           set -euo pipefail

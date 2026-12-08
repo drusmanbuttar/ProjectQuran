@@ -1,4 +1,4 @@
-# Pockett Quran: App Store URLs
+# Pocket Quran : Read and Listen — App Store URLs
 
 - privacy_url: https://usmanbuttar.com/apps/pockett-quran/privacy.html
 - support_url: https://usmanbuttar.com/apps/pockett-quran/support.html

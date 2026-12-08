@@ -1,11 +1,11 @@
-# Pockett Quran — Google Play submission
+# Pocket Quran — Google Play submission
 
 ## Build identity
 
-- App name: **Pockett Quran**
+- App name: **Pocket Quran : Read and Listen**
 - Package name: `com.drusmanbuttar.projectquran`
-- Version name: `1.0`
-- Version code: `200010`
+- Version name: `2.0.0`
+- Version code: `220001`
 - Android App Bundle: `android/app/build/outputs/bundle/release/app-release.aab`
 - Target SDK: Android 16 / API 36
 - Minimum SDK: Android 7 / API 24
@@ -53,7 +53,7 @@ Then run **Actions → Android Play bundle → Run workflow**. Download the `poc
 
 ## Play Console checklist
 
-1. Create the app as **Pockett Quran**, default language English, type App, and choose Free.
+1. Create the app as **Pocket Quran : Read and Listen**, default language English, type App, and choose Free.
 2. Accept the declarations and enable Play App Signing when prompted.
 3. Complete App access: all functionality is available without login.
 4. Complete Ads: **No, my app does not contain ads**.

@@ -1,8 +1,8 @@
 const openTip = document.getElementById('open-tip');
 document.body.insertAdjacentHTML('beforeend', `<dialog id="tip-dialog" aria-labelledby="tip-heading">
     <form method="dialog"><button type="submit" class="outline" aria-label="Close support dialog">Close</button></form>
-    <h2 id="tip-heading">Support Pockett Quran</h2>
-    <p>Pockett Quran is free to read and listen to. An optional, one-time tip supports research, content review, and development. Every feature is free for everyone.</p>
+    <h2 id="tip-heading">Support Pocket Quran</h2>
+    <p>Pocket Quran is free to read and listen to. An optional, one-time tip supports research, content review, and development. Every feature is free for everyone.</p>
     <button type="button" class="solid" data-tip-buy disabled>Give a one-time tip</button>
     <p role="status" data-tip-status></p>
   </dialog>`);
@@ -49,8 +49,8 @@ openTip.addEventListener('click', async () => {
     button.disabled = false;
   } catch (error) {
     status.textContent = error?.code === 'TIP_NOT_AVAILABLE'
-      ? 'The App Store has no tip available for this storefront. Close and reopen Support Pockett Quran to try again.'
-      : 'Apple pricing is unavailable. Close and reopen Support Pockett Quran to try again.';
+      ? 'The App Store has no tip available for this storefront. Close and reopen Support Pocket Quran to try again.'
+      : 'Apple pricing is unavailable. Close and reopen Support Pocket Quran to try again.';
     if (error?.code?.startsWith('STOREKIT:')) {
       status.textContent += ' (' + error.code.slice(9) + ')';
     }
@@ -67,7 +67,7 @@ tipDialog.addEventListener('click', async event => {
   button.disabled = true;
   try {
     const result = await window.Capacitor.Plugins.QuranTip.purchase();
-    const messages = {paid:'Thank you for supporting Pockett Quran.', pending:'Your tip is awaiting approval.'};
+    const messages = {paid:'Thank you for supporting Pocket Quran.', pending:'Your tip is awaiting approval.'};
     status.textContent = messages[result.status] || '';
   } catch {
     status.textContent = 'The tip could not be confirmed. You can continue reading.';

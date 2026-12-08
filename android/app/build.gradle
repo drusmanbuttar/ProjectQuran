@@ -36,11 +36,8 @@ android {
         debug {
             applicationIdSuffix ".preview"
             versionNameSuffix "-preview"
-            resValue "string", "preview_name", "Pocket Quran Preview"
-            manifestPlaceholders = [readerName: "@string/preview_name"]
         }
         release {
-            manifestPlaceholders = [readerName: "@string/app_name"]
             minifyEnabled false
             if (signingConfigs.findByName("release")) {
                 signingConfig signingConfigs.release

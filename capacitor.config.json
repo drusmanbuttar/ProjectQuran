@@ -1,6 +1,6 @@
 {
   "appId": "com.drusmanbuttar.projectquran",
-  "appName": "Pockett Quran",
+  "appName": "Pocket Quran : Read and Listen",
   "webDir": "dist",
   "ios": {
     "contentInset": "automatic",

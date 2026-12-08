@@ -1,11 +1,11 @@
-# Pockett Quran — App Store submission
+# Pocket Quran — App Store submission
 
 ## App identity
 
-- App name: Pockett Quran
+- App name: Pocket Quran : Read and Listen
 - Subtitle: A Connected Study of the Quran
 - Bundle ID: `com.drusmanbuttar.projectquran`
-- Version: 1.0.2
+- Version: 2.0.0
 - Primary language: English (UK)
 - Primary category: Reference
 - Secondary category: Education
@@ -19,11 +19,11 @@ Explore the Quran through connected themes, prophetic narratives, events and a s
 
 **Description**
 
-Pockett Quran is a source-linked study application for exploring the Quran as a connected body of guidance.
+Pocket Quran is a source-linked study application for exploring the Quran as a connected body of guidance.
 
 Read the complete Arabic text alongside English and Urdu translations. Browse all 114 surahs and 30 juz, then explore thematic categories, events and prophetic narratives that bring related verses together across the Quran.
 
-Pockett Quran is designed for careful study. Source information and licensing are included, while editorial topic and event links are clearly presented as a developing study framework. Core content is bundled for reliable access without creating an account.
+Pocket Quran is designed for careful study. Source information and licensing are included, while editorial topic and event links are clearly presented as a developing study framework. Core content is bundled for reliable access without creating an account.
 
 Key features:
 
@@ -55,7 +55,7 @@ islam,muslim,ayah,verse,translation,juz,arabic,history,timeline,stories,reading,
 
 ## Review notes
 
-Pockett Quran is a reading and educational application. It does not require login credentials. Quranic text, translations and core study content are included with the app and can be tested immediately after launch. Source attribution and licensing information are available within the application.
+Pocket Quran is a reading and educational application. It does not require login credentials. Quranic text, translations and core study content are included with the app and can be tested immediately after launch. Source attribution and licensing information are available within the application.
 
 ## Final actions in Xcode and App Store Connect
 
@@ -65,4 +65,4 @@ Pockett Quran is a reading and educational application. It does not require logi
 4. Run the app on an iPhone and verify Arabic/Urdu rendering, navigation, responsive screen fit and offline reopening.
 5. Archive the Release build and upload it to App Store Connect.
 6. Add iPhone screenshots, complete the content-rights declaration and select the build.
-7. Test through TestFlight before submitting version 1.0 for review.
+7. Test through TestFlight before submitting version 2.0.0 for review.
