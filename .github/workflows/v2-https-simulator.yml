@@ -1,0 +1,53 @@
+name: Pocket Quran iPhone HTTPS activities
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/v2-https-simulator.yml', 'scripts/reader-https-host.rb', 'scripts/ReaderHTTPSChecks.swift']
+permissions:
+  contents: read
+jobs:
+  reader-https:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare test-only hosted scheme
+        run: |
+          set -eu
+          npm ci
+          npm run ios:sync
+          shasum -a 256 -c scripts/v2-content-checksums.sha256
+          gem list -i xcodeproj >/dev/null || gem install xcodeproj -v 1.27.0 --no-document --user-install
+          cp scripts/ReaderHTTPSChecks.swift ios/App/
+          ruby scripts/reader-https-host.rb
+          xcodebuild -version
+      - name: Run HTTPS scene delivery through Capacitor and WKWebView
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=[(k,x) for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-" in k for x in v if "iPhone" in x["name"]]
+          runtime,device=next(((k,x) for k,x in devices if ".iOS-26-" in k and x["name"] in ["iPhone 17","iPhone 16e","iPhone 17e"]),devices[0])
+          print(runtime,device["name"],file=sys.stderr)
+          print(device["udid"])')
+          xcodebuild -project ios/App/App.xcodeproj -scheme ReaderHTTPSChecks -configuration Debug -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/https.xcresult" -derivedDataPath "$RUNNER_TEMP/build" test
+      - name: Collect the two reader views
+        if: always()
+        run: |
+          set -eu
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/https.xcresult" --output-path "$RUNNER_TEMP/attachments"
+          mkdir -p https-evidence
+          find "$RUNNER_TEMP/attachments" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) -exec cp {} https-evidence/ \;
+          test "$(find https-evidence -type f | wc -l)" -ge 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: https-evidence
+          path: https-evidence/
+          retention-days: 5
+          if-no-files-found: error
