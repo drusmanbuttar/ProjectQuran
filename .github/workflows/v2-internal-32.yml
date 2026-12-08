@@ -1,0 +1,92 @@
+name: Pocket Quran 2.0 build 32 internal TestFlight only
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/v2-internal-32.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pocketquran-internal-2-0-32
+  cancel-in-progress: false
+jobs:
+  internal-32:
+    if: github.repository == 'drusmanbuttar/ProjectQuran' && github.event.before == 'db41f4942094c95c6054df4e7e8e60013d5ebbf3' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: db41f4942094c95c6054df4e7e8e60013d5ebbf3
+          fetch-depth: 8
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pin the tested source and require Xcode internal-only support
+        run: |
+          set -euo pipefail
+          git diff --exit-code eca1c3dca5cd06beb1e3148efcbd5cd6afa5744c HEAD -- dist ios package.json package-lock.json capacitor.config.json scripts/v2-ios-export.sh
+          xcodebuild -help > "$RUNNER_TEMP/xcode-help" 2>&1
+          grep -A2 'testFlightInternalTestingOnly' "$RUNNER_TEMP/xcode-help"
+          npm ci
+          npm run ios:sync
+          shasum -a 256 -c scripts/v2-content-checksums.sha256
+      - name: Confirm Apple has no existing iOS build 32 for version 2.0.0
+        env: &apple
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          sed -i '' 's/=30&/=32&/g;s/build 30:/build 32:/g' scripts/testflight-readiness.mjs
+          node scripts/testflight-readiness.mjs | tee "$RUNNER_TEMP/before"
+          grep -Fx 'iOS 2.0.0 build 32: absent' "$RUNNER_TEMP/before"
+      - name: Verify local Apple distribution export before sending this archive to internal TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          bash scripts/v2-ios-export.sh
+          python3 - <<'PY'
+          import os,plistlib
+          root=os.environ['RUNNER_TEMP']
+          with open(root+'/Export.plist','rb') as f: opts=plistlib.load(f)
+          assert opts['method']=='app-store-connect' and opts['manageAppVersionAndBuildNumber'] is False
+          opts.update(destination='upload',testFlightInternalTestingOnly=True,uploadSymbols=False)
+          with open(root+'/Internal.plist','wb') as f: plistlib.dump(opts,f)
+          PY
+          test "$(/usr/libexec/PlistBuddy -c 'Print :testFlightInternalTestingOnly' "$RUNNER_TEMP/Internal.plist")" = true
+          key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_DATA" > "$key"
+          unset KEY_DATA
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Quran.xcarchive" -exportPath "$RUNNER_TEMP/internal" -exportOptionsPlist "$RUNNER_TEMP/Internal.plist" -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID"
+      - name: Check Apple processing and verify the internal-only audience
+        env: *apple
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/processing"
+          for i in {1..55}; do
+            if node scripts/testflight-readiness.mjs > "$state"; then
+              cat "$state"
+              if grep -Fx 'iOS 2.0.0 build 32: VALID' "$state"; then
+                grep -Fx 'Build audience: INTERNAL_ONLY' "$state"
+                if grep -Eq '^Internal test state: (IN_BETA_TESTING|READY_FOR_BETA_TESTING)$' "$state"; then exit 0; fi
+              fi
+              if grep -Eq 'build 32: (FAILED|INVALID)|state: (EXPIRED|PROCESSING_EXCEPTION|MISSING_EXPORT_COMPLIANCE)' "$state"; then exit 1; fi
+            fi
+            sleep 25
+          done
+          exit 1
+  play-access:
+    runs-on: ubuntu-latest
+    if: github.event.before == 'db41f4942094c95c6054df4e7e8e60013d5ebbf3'
+    steps:
+      - env:
+          SERVICE: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if test -n "$SERVICE"; then echo "Play credentials configured"; else echo "Play credentials absent"; fi
