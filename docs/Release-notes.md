@@ -2,7 +2,7 @@
 
 Version 2.0 · Advanced Quran Study Edition
 
-Candidate notes for iOS 32, Android 220003 and the staged web reader · 8 December 2026
+Candidate notes for iOS 33, Android 220004 and the staged web reader · 8 December 2026
 
 Choose Uthmani or Indo-Pak script and adjust Arabic and translation sizes separately. Select Pickthall or Rowwad in English and Junagarhi or Muhammad Luqman Salafi in Urdu. Compare the four translations in a stack or in columns on wide screens. Open translator notes where supplied.
 
@@ -11,6 +11,8 @@ Open Tafsir for the current Ayah or jump to another reference. Al-Muyassar cover
 Expand Word study for English and Urdu vocabulary aids and Arabic morphology. Explore 1,642 roots, read source-linked definitions and examples, and find related themes and prophetic narratives. Individual reading progress remains on the device. Continue listening across Ayat with one audio player. Recitation needs a connection.
 
 Share a link to an individual Ayah. The link opens the website when the operating system does not hand it to an installed reader. Both domain associations have been checked. Physical-device handoff still needs confirmation.
+
+Pocket Quran is free and noncommercial. The reader has no tips, purchases or payment prompts.
 
 ## Short store copy
 
