@@ -1,0 +1,33 @@
+name: Pocket Quran v2 public association checks
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['scripts/association-audit.mjs', '.github/workflows/v2-associations.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'drusmanbuttar/ProjectQuran'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read registered app identifiers and stage public domain files
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_VERSION_CODE: ${{ vars.PLAY_VERSION_CODE }}
+        run: node scripts/association-audit.mjs public-associations
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: association-files-for-review
+          path: |
+            public-associations/apple-app-site-association
+            public-associations/assetlinks.json
+          if-no-files-found: ignore
+          retention-days: 5
