@@ -27,8 +27,18 @@ import os,plistlib
 opts=dict(method='app-store-connect',destination='export',signingStyle='automatic',teamID=os.environ['APPLE_TEAM_ID'],uploadSymbols=False,manageAppVersionAndBuildNumber=False)
 with open(os.environ['RUNNER_TEMP']+'/Export.plist','wb') as f: plistlib.dump(opts,f)
 PY
-xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Quran.xcarchive" -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/Export.plist" -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID"
-ipa=("$RUNNER_TEMP"/export/*.ipa)
+# Retry Apple provisioning timeouts in a fresh output folder without rebuilding the archive.
+for attempt in 1 2 3; do
+  export_dir="$RUNNER_TEMP/export-$attempt"
+  if xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Quran.xcarchive" -exportPath "$export_dir" -exportOptionsPlist "$RUNNER_TEMP/Export.plist" -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export-$attempt.log"; then
+    break
+  fi
+  if [[ "$attempt" == 3 ]] || ! grep -Eiq 'timed out|temporarily unavailable|network connection was lost' "$RUNNER_TEMP/export-$attempt.log"; then
+    exit 70
+  fi
+  sleep $((15 * attempt))
+done
+ipa=("$export_dir"/*.ipa)
 test "${#ipa[@]}" = 1
 python3 scripts/verify-store-package.py "${ipa[0]}"
 ditto -x -k "${ipa[0]}" "$RUNNER_TEMP/verify"
