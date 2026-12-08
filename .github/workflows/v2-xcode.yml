@@ -29,7 +29,7 @@ jobs:
           import json,sys
           devices=[x for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-" in k for x in v if "iPhone" in x["name"]]
           assert devices, "No iOS phone simulator"
-          choice=next((x for x in devices if "Pro" in x["name"]),devices[0])
+          choice=next((x for x in devices if x["name"] in ("iPhone 17e", "iPhone 16e", "iPhone SE (3rd generation)")),devices[-1])
           print("Using "+choice["name"],file=sys.stderr)
           print(choice["udid"])')
           echo "UDID=$udid" >> "$GITHUB_ENV"
@@ -45,7 +45,12 @@ jobs:
         run: |
           set -euo pipefail
           (
-            for i in {1..300}; do
+            sent=0
+            for i in {1..420}; do
+              if [[ "$sent" == 0 ]] && grep -q 'PQ_OPEN_FIRST_LINK' "$RUNNER_TEMP/test-output" 2>/dev/null; then
+                xcrun simctl openurl "$UDID" 'pocketquran://ayah/2/38'
+                sent=1
+              fi
               if grep -q 'PQ_OPEN_SECOND_LINK' "$RUNNER_TEMP/test-output" 2>/dev/null; then
                 xcrun simctl openurl "$UDID" 'pocketquran://ayah/114/6'
                 exit
@@ -60,6 +65,8 @@ jobs:
         if: always()
         run: |
           mkdir -p simulator-evidence
+          # Only show WebKit lifecycle diagnostics from the disposable test phone.
+          xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'process == "App" AND (eventMessage CONTAINS "WebView" OR eventMessage CONTAINS "WebProcess" OR eventMessage CONTAINS "GPUProcess" OR eventMessage CONTAINS "provisional navigation")' | tail -40 || true
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/links.xcresult" --output-path "$RUNNER_TEMP/attachments"
           find "$RUNNER_TEMP/attachments" -type f -iname '*.png' -exec cp {} simulator-evidence/ \;
           test "$(find simulator-evidence -type f | wc -l)" -ge 2
