@@ -1,0 +1,75 @@
+name: Upload eligible build 31 and select it on the manual iOS draft
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/attach-store-31.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pocket-quran-version-2-0-0-build-31
+  cancel-in-progress: false
+jobs:
+  store-31:
+    if: github.repository == 'drusmanbuttar/ProjectQuran' && github.event.before == '0496ce00403405124ee00f1adc2205664abdda61' && github.run_attempt == 1
+    runs-on: xcode-27
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Confirm exact app, editable manual draft, empty selection and unused build number
+        env: &apple
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: node scripts/store-31.mjs before
+      - name: Verify only the build number changed in the app, run tests and check pinned content
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 0496ce00403405124ee00f1adc2205664abdda61
+          git diff --exit-code HEAD^ HEAD -- dist ios package.json package-lock.json capacitor.config.json ':!ios/App/App.xcodeproj/project.pbxproj'
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          for p,old,new in [('ios/App/App.xcodeproj/project.pbxproj','CURRENT_PROJECT_VERSION = 30;', 'CURRENT_PROJECT_VERSION = 31;'),('scripts/v2-ios-export.sh',"str(info['CFBundleVersion'])=='30'","str(info['CFBundleVersion'])=='31'")]:
+              assert subprocess.check_output(['git','show','HEAD^:'+p]).decode().replace(old,new)==Path(p).read_text()
+          PY
+          npm ci
+          npm run ios:sync
+          shasum -a 256 -c scripts/v2-content-checksums.sha256
+      - name: Verify the signed distribution export and its packaged reader
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: bash scripts/v2-ios-export.sh
+      - name: Upload the verified archive to App Store Connect without a review submission
+        env: *apple
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/store-31.mjs before
+          python3 - <<'PY'
+          import os,plistlib
+          root=os.environ['RUNNER_TEMP']
+          with open(root+'/Export.plist','rb') as f: opts=plistlib.load(f)
+          assert opts['method']=='app-store-connect' and opts['manageAppVersionAndBuildNumber'] is False
+          opts.update(destination='upload',testFlightInternalTestingOnly=False,uploadSymbols=False)
+          with open(root+'/Upload.plist','wb') as f: plistlib.dump(opts,f)
+          PY
+          key="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_DATA" > "$key"
+          unset KEY_DATA
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Quran.xcarchive" -exportPath "$RUNNER_TEMP/store" -exportOptionsPlist "$RUNNER_TEMP/Upload.plist" -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$API_ISSUER_ID"
+      - name: Wait for Apple eligibility, attach to the empty draft and verify manual release
+        env: *apple
+        run: node scripts/store-31.mjs select
+      - name: Read back the saved build selection independently
+        env: *apple
+        run: node scripts/store-31.mjs verify
