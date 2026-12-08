@@ -25,7 +25,7 @@ jobs:
           cp scripts/ReaderLinkTests.swift ios/App/
           ruby scripts/v2-ios-ui.rb
           xcodebuild -version
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(), reverse=True) if ".iOS-" in k for x in v if "iPhone" in x["name"]))')
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(), reverse=True) if ".iOS-" in k for x in v if x["name"] in ("iPhone 17 Pro","iPhone 16 Pro","iPhone 17 Pro Max","iPhone 16 Pro Max")))')
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme ReaderLinkChecks -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" build-for-testing
           app="$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
@@ -38,7 +38,18 @@ jobs:
       - name: Exercise the native prompt and verify both Ayah destinations
         run: |
           set -euo pipefail
-          xcodebuild -project ios/App/App.xcodeproj -scheme ReaderLinkChecks -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/links.xcresult" -derivedDataPath "$RUNNER_TEMP/sim" test-without-building
+          (
+            for i in {1..300}; do
+              if grep -q 'PQ_OPEN_SECOND_LINK' "$RUNNER_TEMP/test-output" 2>/dev/null; then
+                xcrun simctl openurl "$UDID" 'pocketquran://ayah/114/6'
+                exit
+              fi
+              sleep 2
+            done
+          ) &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+          xcodebuild -project ios/App/App.xcodeproj -scheme ReaderLinkChecks -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/links.xcresult" -derivedDataPath "$RUNNER_TEMP/sim" test-without-building | tee "$RUNNER_TEMP/test-output"
       - name: Collect native screenshots
         if: always()
         run: |
@@ -65,6 +76,13 @@ jobs:
         with:
           node-version: 22
       - run: npm ci && npm run ios:sync && shasum -a 256 -c scripts/v2-content-checksums.sha256
+      - name: Register Associated Domains for the approved Pocket Quran App ID
+        if: github.event.before == 'bbb5764ca0dad26c567978bf0ae1b97654a3ac8b' && github.repository == 'drusmanbuttar/ProjectQuran'
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: node scripts/v2-ios-register.mjs
       - name: Check capability before any provisioning or signing
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}

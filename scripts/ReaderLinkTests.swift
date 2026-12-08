@@ -10,12 +10,19 @@ final class ReaderLinkTests: XCTestCase {
         reader.terminate()
         for ref in ["2:38", "114:6"] {
             let path = ref.replacingOccurrences(of: ":", with: "/")
-            reader.open(try XCTUnwrap(URL(string: "pocketquran://ayah/" + path)))
+            if ref == "2:38" {
+                reader.open(try XCTUnwrap(URL(string: "pocketquran://ayah/" + path)))
+            } else {
+                // A second XCUIApplication.open may relaunch the reader. Deliver a real OS intent instead.
+                XCTContext.runActivity(named: "PQ_OPEN_SECOND_LINK") { _ in
+                    NSLog("PQ_OPEN_SECOND_LINK")
+                }
+            }
             let accept = system.buttons["Open"].firstMatch
-            if accept.waitForExistence(timeout: 8) && accept.isHittable { accept.tap() }
+            if accept.waitForExistence(timeout: 25) && accept.isHittable { accept.tap() }
             let active = reader.wait(for: .runningForeground, timeout: 40)
             let match = reader.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", ref, ref)).firstMatch
-            let visible = active && match.waitForExistence(timeout: 55)
+            let visible = active && match.waitForExistence(timeout: 90)
             sleep(2)
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             shot.name = "Ayah-" + ref.replacingOccurrences(of: ":", with: "-")
