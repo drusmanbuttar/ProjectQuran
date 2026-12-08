@@ -2,7 +2,9 @@
 
 Version 2.0 · Advanced Quran Study Edition
 
-Candidate notes for iOS 33, Android 220004 and the staged web reader · 8 December 2026
+Candidate notes for iOS 34, Android 220005 and the staged web reader · 8 December 2026
+
+Open Study and choose Quran Knowledge Graph. Explore the six ethics concepts or select a theme, prophet or event. Links between study entries show shared Ayat. These are editorial connections.
 
 Choose Uthmani or Indo-Pak script and adjust Arabic and translation sizes separately. Select Pickthall or Rowwad in English and Junagarhi or Muhammad Luqman Salafi in Urdu. Compare the four translations in a stack or in columns on wide screens. Open translator notes where supplied.
 

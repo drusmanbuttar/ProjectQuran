@@ -1,6 +1,6 @@
-const CACHE='pockett-quran-reading-2.0-study-v8';
+const CACHE='pockett-quran-reading-2.0-study-v9';
 const INDOPAK_FONT='./fonts/IndoPak.woff2';
-const FILES=['./','./index.html','./style.css','./fonts/AmiriQuran.ttf','./fonts/UthmanicHafs1Ver18.woff2','./QPC-NOTICE.txt','./QPC-FONT-LICENSE.txt','./AMIRI-OFL.txt','./app.js','./study-content.js','./study-pack.json','./glosses.json','./root-dictionary.json','./ROOT-LICENSE.txt','./DigitalKhatt-MIT.txt','./DigitalKhatt-OFL.txt','./quranic-corpus-morphology-0.4.txt','./icons.js','./library.js','./illumination.png','./catalog.js','./arabic.json','./english.json','./urdu.json','./metadata.json','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./sources.json','./DATA-LICENSE.txt','./TANZIL-LICENSE.txt','./privacy.html','./support.html'];
+const FILES=['./','./index.html','./style.css','./fonts/AmiriQuran.ttf','./fonts/UthmanicHafs1Ver18.woff2','./QPC-NOTICE.txt','./QPC-FONT-LICENSE.txt','./AMIRI-OFL.txt','./app.js','./study-content.js','./study-pack.json','./glosses.json','./root-dictionary.json','./ROOT-LICENSE.txt','./DigitalKhatt-MIT.txt','./DigitalKhatt-OFL.txt','./quranic-corpus-morphology-0.4.txt','./icons.js','./library.js','./illumination.png','./catalog.js','./graph.js','./arabic.json','./english.json','./urdu.json','./metadata.json','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./sources.json','./DATA-LICENSE.txt','./TANZIL-LICENSE.txt','./privacy.html','./support.html'];
 self.addEventListener('install', event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);

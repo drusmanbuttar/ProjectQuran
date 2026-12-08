@@ -48,5 +48,7 @@ final class StudyScreens: XCTestCase {
         try await waitFor("document.querySelectorAll('[data-ref=\"1:2\"] .translation').length===4")
         _ = try await web.evaluateJavaScript("const layout=document.querySelector('#layout'); layout.value='columns'; layout.dispatchEvent(new Event('change',{bubbles:true})); const sel=document.querySelector('#reading-script'); sel.value='indopak'; sel.dispatchEvent(new Event('change',{bubbles:true}))")
         try await capture("05-comparison","document.querySelector('#reading-script').value==='indopak' && document.querySelectorAll('[data-ref=\"1:2\"] .translation').length===4")
+        _ = try await web.evaluateJavaScript("location.hash='#graph'")
+        try await capture("06-graph","document.querySelectorAll('.kgitem').length===6 && document.querySelectorAll('.kgmap path').length===6")
     }
 }

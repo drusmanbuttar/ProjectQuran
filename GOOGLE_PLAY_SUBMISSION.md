@@ -6,7 +6,7 @@
 - Installed display name: **Pocket Quran : Read and Listen**
 - Package name: `com.drusmanbuttar.projectquran`
 - Version name: `2.0.0`
-- Version code: `220004`
+- Version code: `220005`
 - Android App Bundle: `android/app/build/outputs/bundle/release/app-release.aab`
 - Target SDK: Android 16 / API 36
 - Minimum SDK: Android 7 / API 24

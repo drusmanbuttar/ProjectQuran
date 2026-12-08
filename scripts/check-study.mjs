@@ -71,3 +71,13 @@ for (const entry of lex.values()) {
     assert.ok(definition.trim() && corpus.words.get(ref).some(p=>p.word===n && p.rootCode===entry.key));
   }
 }
+
+import {graphNodes} from '../dist/graph.js';
+const graphCheck=graphNodes(JSON.parse(read('arabic.json')));
+assert.equal(new Set(graphCheck.map(n=>n.id)).size,81);
+assert.deepEqual([0,1,2,3].map(g=>graphCheck.filter(n=>n.group===g).length),[6,30,25,20]);
+for(const n of graphCheck){
+ assert.ok(n.names.length===3 && n.names.every(x=>x?.trim()),n.id);
+ assert.ok(n.verses.length && n.verses.every(v=>refs.has(v)),n.id);
+}
+assert.deepEqual(graphCheck.slice(0,6).flatMap(n=>n.verses),['4:135','4:58','2:282','83:1','83:2','83:3','42:38','99:7','99:8']);

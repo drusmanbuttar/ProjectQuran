@@ -1,3 +1,4 @@
+import {graphView,drawGraph} from './graph.js';
 import {prophets, topics, tracks} from './catalog.js';
 import {icon} from './icons.js';
 import {fold, parseRef, expandReferences, makeIndex, findPassages} from './library.js';
@@ -100,7 +101,7 @@ function title(heading, note='') {
   return `<div class="page-title"><h1>${esc(heading)}</h1>${note?`<p>${esc(note)}</p>`:''}</div>`;
 }
 function studyLinks() {
-  return '<div class="study-grid">'+studyItems.map(([id,name,sub,symbol])=>`<a href="#${id}"><span class="study-icon">${icon(symbol)}</span><span><strong>${name}</strong><small>${sub}</small></span>${icon('chevron')}</a>`).join('')+'</div>';
+  return '<div class="study-grid"><a href="#graph"><span class="study-icon">◎</span><span><strong>Quran Knowledge Graph</strong><small>Explore connected Ayat</small></span>→</a>'+studyItems.map(([id,name,sub,symbol])=>`<a href="#${id}"><span class="study-icon">${icon(symbol)}</span><span><strong>${name}</strong><small>${sub}</small></span>${icon('chevron')}</a>`).join('')+'</div>';
 }
 function home() {
   const {ref, mode} = position(), row = index.byRef.get(ref), c = meta.chapters[row.s-1];
@@ -292,6 +293,7 @@ function reader(params) {
     ${id<group.length-1?`<a href="#reader?${mode}=${id+1}">Next ${mode} ${icon('arrow')}</a>`:''}</div>`;
 }
 function studyView(view, params) {
+  if(view==='graph') return graphView(params,{ar:db.ar,esc,urlFor,loadDictionary});
   if (view==='tafsir') return tafsirLibrary(params);
   if (view==='roots') return rootsView();
   if (view==='study') return title('Connected study','Follow a name, theme or event back to its Quranic passages.')+studyLinks()+'<p><a href="#tafsir">Tafsir library</a></p><p><a href="#roots">Quranic root dictionary</a></p>'+'<a class="text-link" href="#sources">Sources &amp; research method '+icon('arrow')+'</a>';
@@ -464,13 +466,14 @@ function render() {
   clearTimeout(scrollTimer); clearTimeout(searchTimer);
   const serial=++navigationSerial;
   const [raw='', query='']=location.hash.slice(1).split('?');
-  const routes=['home','reader','index','find','study','prophets','topics','timeline','revelation','saved','sources','roots','tafsir'];
+  const routes=['home','reader','index','find','study','prophets','topics','timeline','revelation','saved','sources','roots','tafsir','graph'];
   const firstView=document.documentElement.dataset.startView==='reader'?'reader':'home';
   const view=routes.includes(raw)?raw:firstView, params=new URLSearchParams(query);
   state.view=view;state.readerReady=false;state.target='';
   const views={home,index:directory,find:finder,saved:savedView,sources:sourceView,reader:()=>reader(params)};
   main.innerHTML=views[view]?views[view]():studyView(view,params);
-  nav(view==='reader'?'index':(['roots','tafsir'].includes(view)||studyItems.some(i=>i[0]===view))?'study':view);
+  if(typeof drawGraph==='function')drawGraph();
+  nav(view==='reader'?'index':(['roots','tafsir','graph'].includes(view)||studyItems.some(i=>i[0]===view))?'study':view);
   document.title=(main.querySelector('h1')?.textContent||'Home')+' · Pocket Quran : Read and Listen';
   window.scrollTo(0,0);
   main.focus({preventScroll:true});
@@ -520,6 +523,7 @@ document.addEventListener('click', e=>{
   if(sameAnchor?.hash==='#main'){e.preventDefault();main.focus();return;}
   if(sameAnchor && state.view==='reader') rememberVisible();
   const b=e.target.closest('button');if(!b || !index)return;
+  if(b.dataset.zoom!==undefined){const map=$('.kgmap');if(map){const step=Number(b.dataset.zoom);map.style.width=(step?Math.max(100,Math.min(250,(parseInt(map.style.width)||100)+step*25)):100)+'%';map.style.setProperty('--kg-zoom',String(parseInt(map.style.width)/100));}return;}
   if (b.dataset.complete) {
     const ref=b.dataset.complete;
     const next=new Set(completed);
@@ -573,6 +577,7 @@ document.addEventListener('change',e=>{
     document.documentElement.dataset.layout=e.target.value;
     write('layout',e.target.value);
   }
+  if(e.target.id==='kg-select'){location.hash=e.target.value;return;}
   if(e.target.id==='reading-script'){
     script=e.target.value==='indopak' && indoPak()?'indopak':'uthmani';write('script',script);redrawVerses();
   }
