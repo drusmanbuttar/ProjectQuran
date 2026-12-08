@@ -2,7 +2,8 @@
 
 ## Build identity
 
-- App name: **Pocket Quran : Read and Listen**
+- App name: **Pocket Quran: Read & Listen**
+- Installed display name: **Pocket Quran : Read and Listen**
 - Package name: `com.drusmanbuttar.projectquran`
 - Version name: `2.0.0`
 - Version code: `220001`
@@ -53,7 +54,7 @@ Then run **Actions → Android Play bundle → Run workflow**. Download the `poc
 
 ## Play Console checklist
 
-1. Create the app as **Pocket Quran : Read and Listen**, default language English, type App, and choose Free.
+1. Use the existing listing **Pocket Quran: Read & Listen**, default language English, type App, and choose Free.
 2. Accept the declarations and enable Play App Signing when prompted.
 3. Complete App access: all functionality is available without login.
 4. Complete Ads: **No, my app does not contain ads**.

@@ -2,7 +2,8 @@
 
 ## App identity
 
-- App name: Pocket Quran : Read and Listen
+- App name: Pocket Quran: Read & Listen
+- Installed display name: Pocket Quran : Read and Listen
 - Subtitle: A Connected Study of the Quran
 - Bundle ID: `com.drusmanbuttar.projectquran`
 - Version: 2.0.0
