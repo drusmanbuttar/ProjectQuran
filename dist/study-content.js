@@ -72,7 +72,7 @@ export function parseCorpus(text, byRef) {
     const feature = key => features.split('|').find(value=>value.startsWith(key+':'))?.slice(key.length+1);
     const rootCode = feature('ROOT'), lemmaCode = feature('LEM');
     const root = rootCode && decode(rootCode), lemma = lemmaCode && decode(lemmaCode);
-    words.get(ref).push({ref, word, segment, form:decode(form), tag, root, lemma, features});
+    words.get(ref).push({ref, word, segment, form:decode(form), tag, root, rootCode, lemma, features});
     if (root) {
       if (!roots.has(root)) roots.set(root, new Set());
       roots.get(root).add(ref);
@@ -135,3 +135,50 @@ export function wordEntries(segments, glosses) {
     return {number, parts, label, grammatical:!pair[0], form:parts.map(part=>part.form).join('')};
   });
 }
+
+// Match the dictionary by case-sensitive Corpus identifiers. Display spellings
+// (especially hamza) differ between editions and must never become join keys.
+export function buildLexicon(corpus, definitions, glosses) {
+  const entries=new Map();
+  for (const [ref, segments] of corpus.words) {
+    for (const part of segments) {
+      if (!part.root) continue;
+      const key=part.rootCode, def=definitions[key];
+      if (!Object.hasOwn(definitions,key) || !nonempty(def.ar) ||
+          !Array.isArray(def.forms) || !Array.isArray(def.refs)) throw Error('Unmatched dictionary root');
+      const meaning=glosses[ref]?.[part.word-1];
+      let entry=entries.get(part.root);
+      if (!entry) {
+        entry={...def,key,examples:new Map(),count:0};
+        entries.set(part.root,entry);
+      }
+      if (entry.key!==key) throw Error('Root collision');
+      entry.count++;
+      if (meaning?.length===2 && meaning.every(nonempty)) {
+        const [en,ur]=meaning;
+        const id=(part.lemma||part.form)+'\0'+en+'\0'+ur;
+        const current=entry.examples.get(id);
+        if(current) current.count++;
+        else entry.examples.set(id,{form:part.form,ref,number:part.word,en,ur,count:1});
+      }
+    }
+  }
+  if(entries.size!==corpus.roots.size || entries.size!==Object.keys(definitions).length) throw Error('Dictionary coverage mismatch');
+  for (const entry of entries.values()) {
+    entry.examples=[...entry.examples.values()].sort((a,b)=>b.count-a.count);
+    if (!entry.examples.length) throw Error('Root lacks a cited meaning');
+  }
+  return entries;
+}
+
+// Editorial usage definitions for roots without a sourced general definition
+// in the dictionary extract. Each refers to one attested form, not an etymology.
+export const usageNotes = {
+  fAy:['2:249',51,'A body of people acting together, such as a company facing another in battle.'],
+  kwkb:['6:76',6,'A luminous object in the night sky, described here as a star or planet.'],
+  lfw:['2:170',12,'To find someone or something in a particular condition or following a certain practice.'],
+  msw:['30:17',4,'To enter the evening, as the day draws to a close.'],
+  nsw:['2:49',12,'Women, used here of the women among the Children of Israel.'],
+  sdy:['75:36',5,'Left unattended or without purpose. The verse asks whether a person expects to be left that way.'],
+  vyb:['66:5',16,'Describes women who have been married before.']
+};

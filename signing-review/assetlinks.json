@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.drusmanbuttar.projectquran",
+      "sha256_cert_fingerprints": [
+        "07:F7:5D:29:B5:B2:98:8E:E8:AA:57:60:F4:F8:18:FF:46:64:6F:91:F3:AB:75:3B:3C:69:25:CD:D5:BB:02:F3"
+      ]
+    }
+  }
+]

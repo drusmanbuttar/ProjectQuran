@@ -40,3 +40,34 @@ assert.throws(()=>androidFile(['invalid']));
 assert.throws(()=>appleFile('wrong'));
 assert.equal(androidFile(['AB'.repeat(32)])[0].target.sha256_cert_fingerprints[0].split(':').length,32);
 console.log('PASS: complete study data, word coverage, root count, 12,472 URL round trips, cold and warm routing, registered Apple identifier.');
+const {buildLexicon}=await import('../dist/study-content.js');
+const defs=JSON.parse(read('root-dictionary.json'));
+const lex=buildLexicon(corpus,defs,glosses);
+assert.equal(lex.size,1642);
+assert.equal(lex.get('علم').key,'Elm');
+assert.match(lex.get('رحم').summary,/compassion/i);
+assert.equal(lex.get('فاي').examples[0].ref,'2:249');
+let senses=0, contextual=0;
+for (const [root,entry] of lex) {
+  if(!entry.summary&&!entry.forms.length)contextual++;
+  if(entry.summary)assert.ok(entry.refs.length);
+  for(const [headword,definition,sources] of entry.forms){
+    assert.ok(headword.trim() && definition.trim() && sources.length);
+    senses++;
+  }
+  for(const ex of entry.examples) {
+    assert.ok(corpus.roots.get(root).has(ex.ref));
+    assert.deepEqual(glosses[ex.ref][ex.number-1],[ex.en,ex.ur]);
+  }
+}
+assert.equal(senses,6264);assert.equal(contextual,7);
+assert.throws(()=>buildLexicon(corpus,{},glosses));
+assert.deepEqual(JSON.parse(readFileSync('signing-review/assetlinks.json')),androidFile(['07:F7:5D:29:B5:B2:98:8E:E8:AA:57:60:F4:F8:18:FF:46:64:6F:91:F3:AB:75:3B:3C:69:25:CD:D5:BB:02:F3']));
+console.log('PASS: 1,642 exact dictionary joins, 6,264 form senses, all bilingual citations and Play signing association.');
+const {usageNotes}=await import('../dist/study-content.js');
+for (const entry of lex.values()) {
+  if (!entry.summary&&!entry.forms.length) {
+    const [ref,n,definition]=usageNotes[entry.key];
+    assert.ok(definition.trim() && corpus.words.get(ref).some(p=>p.word===n && p.rootCode===entry.key));
+  }
+}

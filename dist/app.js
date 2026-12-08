@@ -2,7 +2,7 @@ import {prophets, topics, tracks} from './catalog.js';
 import {icon} from './icons.js';
 import {fold, parseRef, expandReferences, makeIndex, findPassages} from './library.js';
 
-import {ayahLink, validateStudyPack, parseCorpus, INDOPAK_FONT, bindAyahLinks, wordEntries} from './study-content.js';
+import {ayahLink, validateStudyPack, parseCorpus, INDOPAK_FONT, bindAyahLinks, wordEntries, buildLexicon, usageNotes} from './study-content.js';
 
 const $ = selector => document.querySelector(selector);
 const main = $('#main');
@@ -328,14 +328,16 @@ function savedView() {
 }
 function sourceView() {
   const links=[
+    ['Root dictionary','Quran Roots Dictionary Project v0.1.0, 9 September 2026. Source-backed summaries and form definitions selected by Pocket Quran. Evidence identifiers refer to Lane, Maqayis or Mufradat. Where a derivation is uncertain, consult the attested word examples.','GPL v3 and source notices','ROOT-LICENSE.txt'],
+    ['Dictionary data','The separately licensed dictionary extract is provided in its editable form. Quranics examples are grouped by lemma and bilingual meaning, ranked by frequency and linked to the first occurrence.','Editable dictionary extract','root-dictionary.json'],
     ['Word meanings','Quranics (2026), word dataset v5, 25 November 2026, CC BY 4.0. English and Urdu segment glosses grouped by word. Pronouns and disconnected letters with missing glosses are labelled from Corpus grammar. These are vocabulary aids.','Quranics dataset','https://quranics.net/en/downloads.html'],
     ['Gloss licence','Credit to Quranics for the lexicon glosses.','Creative Commons Attribution 4.0','https://creativecommons.org/licenses/by/4.0/'],
     ['Indo-Pak text','DigitalKhatt contributors. Reading lines joined and surah headings excluded.','DigitalKhatt MIT terms','DigitalKhatt-MIT.txt'],
     ['Indo-Pak font','DigitalKhatt Indo-Pak variable font.','SIL Open Font License','DigitalKhatt-OFL.txt'],
-    ['Arabic Quran','QPC Hafs from the King Fahd Glorious Quran Printing Complex. Every numbered ayah is checked character for character against the Quran.com word records.','Edition and source','QPC-NOTICE.txt'],
+    ['Arabic Quran','QPC Hafs from the King Fahd Glorious Quran Printing Complex. Independently reconstructed from Quranpedia.net Mushaf 2, 7 December 2026, in the reader’s v18 encoding. Checked against the original Quran Foundation reference digest.','Edition and source','QPC-NOTICE.txt'],
     ['English interpretation','Marmaduke Pickthall, The Meaning of the Glorious Koran (1930). Translations present the meanings of the Arabic text.','Dataset provenance','sources.json'],
     ['Urdu interpretation','Muhammad Junagarhi, distributed by QuranEnc.com, version 1.1.3.','QuranEnc edition','https://quranenc.com/en/browse/urdu_junagarhi'],
-    ['Arabic typography','QPC Hafs renders the ayat offline. Amiri Quran is used for headings. Surah and juz metadata comes from Tanzil.','QPC font licence','QPC-FONT-LICENSE.txt'],
+    ['Arabic typography','QPC Hafs, supplied through Quran Foundation, renders the ayat offline. Amiri Quran is used for headings. Surah and juz metadata comes from Tanzil.','QPC font licence','QPC-FONT-LICENSE.txt'],
     ['Connected study','Muhammad Usman Buttar began this research project in 2015. Its prophetic narratives, timelines and themes form a selective editorial index. Some ayat appear under several themes. Each entry links to its source passages.','Dataset licence','DATA-LICENSE.txt']
   ];
   const attribution = studyContent.editions.map(e=>
@@ -354,24 +356,55 @@ function loadCorpus() {
   });
   return corpusPromise;
 }
-function rootMatches(query, roots) {
-  const root = fold(query);
-  if (!root) return '<p>Enter an Arabic root or select one below.</p>'+[...roots.keys()]
-    .sort((a,b)=>a.localeCompare(b,'ar')).map(key=>`<a href="#roots?root=${encodeURIComponent(key)}" lang="ar" dir="rtl">${esc(key)}</a>`).join(' ');
-  const matches = [...roots].filter(([key])=>fold(key)===root);
-  if (!matches.length) return '<p>No matching root.</p>';
+let dictionaryPromise;
+function loadDictionary(){
+  if(!dictionaryPromise) dictionaryPromise=Promise.all([loadCorpus(),loadGlosses(),fetch('./root-dictionary.json').then(r=>{
+    if(!r.ok)throw Error('Dictionary unavailable');
+    return r.json();
+  })]).then(([corpus,glosses,defs])=>({roots:corpus.roots,entries:buildLexicon(corpus,defs,glosses)}))
+    .catch(error=>{dictionaryPromise=null;throw error;});
+  return dictionaryPromise;
+}
+function rootArticle(key,refs,entry) {
+  const examples=entry.examples.slice(0,4).map(e=>`<li><b dir="rtl" lang="ar">${esc(e.form)}</b>
+    <span lang="en">${esc(e.en)}</span><span lang="ur" dir="rtl">${esc(e.ur)}</span>
+    <a href="${urlFor(e.ref)}" aria-label="Read Ayah ${e.ref}, word ${e.number}">${e.ref} · ${e.number}</a></li>`).join('');
+  const senses=entry.forms.map(([form,en,refs])=>`<li><b dir="rtl" lang="ar">${esc(form)}</b> ${esc(en)} <small>${esc(refs.join(', '))}</small></li>`).join('');
+  const usage=usageNotes[entry.key];
+  const definition=usage?`<p class="root-meaning">${esc(usage[2])}</p><small>Pocket Quran · meaning in context · <a href="${urlFor(usage[0])}">${usage[0]}, word ${usage[1]}</a> · <a href="https://corpus.quran.com/qurandictionary.jsp?q=${encodeURIComponent(entry.key)}" target="_blank" rel="noopener">Quranic Arabic Corpus</a></small>`:'<p>See the attested word forms below. A single underlying meaning is uncertain.</p>';
+  const origin='https://github.com/kwanite/quran-roots-dictionary/blob/699102a7faa3d8938331d3630763a5f3202211a8/data/roots/';
+  return `<article class="root-article"><h2 lang="ar" dir="rtl">${esc(entry.ar)}</h2>
+    <p>${entry.count} occurrences in ${refs.size} ayat</p>
+    ${entry.summary?`<p class="root-meaning">${esc(entry.summary)}</p><small>${esc(entry.refs.join(', '))}</small>`:definition}
+    <h3>Meanings in context</h3><ul class="lex-examples">${examples}</ul>
+    ${senses?`<details><summary>Word forms and senses (${entry.forms.length})</summary><ul>${senses}</ul></details>`:''}
+    <p><a href="${origin+encodeURIComponent(entry.file)}" target="_blank" rel="noopener">Dictionary evidence</a> · <a href="#sources">Sources and licences</a></p>
+    <details open><summary>All matching ayat (${refs.size})</summary><div class="root-links">${[...refs].map(ref=>`<a href="${urlFor(ref)}">${ref}</a>`).join('')}</div></details></article>`;
+}
+function rootMatches(query, roots, entries) {
+  const root=fold(query).replace(/\s+/gu,'');
+  if(!root) return '<p>Enter an Arabic root or select one below.</p><div class="root-links">'+[...roots.keys()]
+    .sort((a,b)=>a.localeCompare(b,'ar')).map(key=>`<a href="#roots?root=${encodeURIComponent(key)}" lang="ar" dir="rtl">${esc(entries.get(key).ar)}</a>`).join('')+'</div>';
+  const matches=[...roots].filter(([key])=>fold(key)===root || fold(entries.get(key).ar)===root);
+  if(!matches.length) return '<p role="status">No matching root.</p>';
   const passages=new Set(matches.flatMap(([,refs])=>[...refs]));
   const links=['topics','prophets'].flatMap(section=>
     (section==='topics'?topics:prophets).filter(item=>expandReferences(item.refs,db.ar).some(ref=>passages.has(ref)))
       .map(item=>`<a href="#${section}?item=${item.id}">${esc(item.name||item.title)}</a>`));
-  return (links.length?'<h2>Related study</h2><div class="chips">'+links.join(' ')+'</div>':'')+matches.map(([key,refs])=>`<h2 lang="ar" dir="rtl">${esc(key)}</h2><p>${refs.size} ayat</p><ul>${[...refs].map(ref=>`<li><a href="${urlFor(ref)}">${ref}</a></li>`).join('')}</ul>`).join('');
+  return matches.map(([key,refs])=>rootArticle(key,refs,entries.get(key))).join('')+
+    (links.length?'<h2>Related study</h2><div class="chips">'+links.join(' ')+'</div>':'');
+}
+function refreshDictionary(){
+  loadDictionary().then(({roots,entries})=>{
+    const input=$('#root-query');
+    if(input) $('#root-results').innerHTML=rootMatches(input.value,roots,entries);
+  }).catch(()=>{if($('#root-results')) $('#root-results').textContent='Dictionary unavailable. Reopen this page to try again.';});
 }
 function rootsView() {
   const root = new URLSearchParams(location.hash.split('?')[1]).get('root') || '';
-  loadCorpus().then(({roots})=>{
-    if ($('#root-query')) $('#root-results').innerHTML=rootMatches($('#root-query').value,roots);
-  }).catch(()=>{if ($('#root-results')) $('#root-results').textContent='Quranic Arabic Corpus could not open.';});
-  return title('Quranic root dictionary')+`<label>Arabic root<input id="root-query" dir="rtl" value="${esc(root)}"></label><div id="root-results"><p role="status">Opening the Quranic Arabic Corpus…</p></div>`;
+  refreshDictionary();
+  return title('Quranic root dictionary','Explore 1,642 roots. Word meanings depend on context. Each example links to its Ayah and gives the word number.')+`<label>Arabic root<input id="root-query" type="search" lang="ar" dir="rtl" value="${esc(root)}"></label>
+  <div id="root-results"><p role="status">Opening the dictionary…</p></div>`;
 }
 let glossPromise;
 function loadGlosses() {
@@ -531,9 +564,7 @@ document.addEventListener('input',e=>{
     translationSize=Number(e.target.value);write('translation-size',translationSize);applyAppearance();
     $('#translation-size-value').textContent=translationSize+' px';
   }
-  if(e.target.id==='root-query') loadCorpus().then(({roots})=>{
-    if (e.target.isConnected) $('#root-results').innerHTML=rootMatches(e.target.value,roots);
-  }).catch(()=>{});
+  if(e.target.id==='root-query') refreshDictionary();
   if(e.target.id==='filter'){state.filter=e.target.value;$('#directory-list').innerHTML=directoryRows(false);}
   if(e.target.id==='find-query'){const q=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>updateSearch(q),120);}
 });

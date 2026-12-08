@@ -6,17 +6,21 @@
     {
       "path": "arabic.json",
       "edition": "King Fahd Glorious Quran Printing Complex, Hafs Uthmanic script",
-      "source": "Quran.com / Quran Foundation",
-      "url": "https://api.quran.com/api/v4/verses/by_chapter/1?words=true&word_fields=text_qpc_hafs",
-      "retrieved_utc": "2026-11-18",
-      "field": "words[].text_qpc_hafs, type word, numeric position; separate end marker shown via verse number",
+      "source": "Quranpedia.net · Mushaf 2 · King Fahd Glorious Quran Printing Complex",
+      "url": "https://api.quranpedia.net/dumps/mushafs-2.json.gz",
+      "retrieved_utc": "2026-12-08",
+      "field": "surahs[].ayahs[].text, converted to the pinned v18 display encoding by scripts/check-script-sources.py",
       "word_map_sha256": "b49b11a10fd0b24b79d3af2d89aa72a1427c79ccd46e98a86797b233390d5c0b",
       "verification_run": "https://github.com/drusmanbuttar/ProjectQuran/actions/runs/44381500925",
       "ayat": 6236,
       "notice": "QPC-NOTICE.txt",
       "font": "fonts/UthmanicHafs1Ver18.woff2",
       "font_sha256": "8c00e7a7d5f773bcfb1642fdcfba505dbd81975fef39f14718827a32d075020c",
-      "font_licence": "QPC-FONT-LICENSE.txt"
+      "font_licence": "QPC-FONT-LICENSE.txt",
+      "revision": "2026-12-07",
+      "license_url": "https://api.quranpedia.net/dumps/LICENSE.md",
+      "publisher": "https://quranpedia.net",
+      "comparison": "Original Quran Foundation text_qpc_hafs reference, independent verification only"
     },
     {
       "path": "data/tanzil/chapters.json",

@@ -1,9 +1,13 @@
 Pockett Quran Arabic reading edition
 QPC Hafs. King Fahd Glorious Quran Printing Complex, Al-Madinah, Saudi Arabia.
-Arabic text verified against Quran.com, Quran Foundation (text_qpc_hafs).
-Each numbered ayah contains its word records in source order separated by a space.
-The reader displays the surah and ayah number independently of the Arabic text.
-All Arabic word strings are reproduced verbatim, including combining marks and pause signs.
+Offline edition independently reconstructed from Quranpedia.net, Mushaf 2,
+version 2026-12-07. https://quranpedia.net · https://api.quranpedia.net/dumps/LICENSE.md
+The source has been converted to the existing Hafs v18 display encoding.
+The conversion covers open tanwin and annotation code points, kashida,
+hamza presentation, sajda spacing and the word boundary at 15:7.
+Every resulting verse matches the original Quran Foundation verification
+digest. Quran Foundation API responses are not used to generate this edition.
+The Quran Foundation provided the paired font.
 Quran Foundation font guide: https://api-docs.quran.foundation/docs/tutorials/fonts/font-rendering/
 King Fahd Complex: https://qurancomplex.gov.sa/
 QPC edition: https://qul.tarteel.ai/resources/quran-script/86/docs

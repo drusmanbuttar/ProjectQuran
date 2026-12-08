@@ -78,3 +78,18 @@ img.brandmark{display:block;width:36px;height:36px;border:0;border-radius:8px;pa
   .word-card summary [lang=ur] { grid-column:2/-1; }
   .settings { gap:12px; }
 }
+.root-article{max-width:50rem;margin:1.5rem auto;overflow-wrap:anywhere}
+.root-article h2,.root-article b[lang=ar],.root-links [lang=ar]{font:1.7rem/1.7 "Amiri Quran",serif}
+.root-article h2{font-size:2.5rem;margin:0;color:var(--green)}
+.root-meaning{font:1.25rem/1.6 var(--serif)}
+.root-article li,.root-article details{padding:.75rem 0;border-top:1px solid var(--rule)}
+.root-article summary{padding:.75rem 0;font-weight:600}
+.root-article small{display:block;overflow-wrap:anywhere}
+.root-article a{text-decoration:underline;text-underline-offset:3px}
+.lex-examples,.root-article ul{padding:0;list-style:none}
+.lex-examples li{display:grid;grid-template-columns:1fr 1.6fr 1.6fr auto;align-items:center;gap:1rem}
+.lex-examples [lang=ur]{line-height:2}
+.root-links{display:flex;flex-wrap:wrap;gap:.5rem}
+.root-links a,.lex-examples a{display:inline-flex;min-height:44px;min-width:44px;align-items:center;justify-content:center;padding:.45rem .7rem;border-radius:10px;background:var(--wash)}
+#root-query{display:block;padding:.6rem;border:1px solid var(--quiet);background:var(--surface);color:var(--ink);border-radius:.7rem;width:min(100%,23rem);font-size:1.3rem}
+@media(max-width:600px){.lex-examples li{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem}}
