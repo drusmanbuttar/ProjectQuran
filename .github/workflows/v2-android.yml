@@ -2,7 +2,7 @@ name: Pocket Quran v2 offline Android link checks
 on:
   push:
     branches: ['feature/pocket-quran-v2']
-    paths: ['scripts/v2-android-links.py', '.github/workflows/v2-android.yml', 'android/**']
+    paths: ['scripts/verify-store-package.py', 'scripts/v2-android-links.py', '.github/workflows/v2-android.yml', 'android/**']
 permissions:
   contents: read
 jobs:

@@ -24,9 +24,9 @@ with ZipFile(package) as archive:
                 print('build=' + info['CFBundleVersion'], file=out)
     elif package.suffix == '.aab':
         prefix = 'base/assets/public/'
-    assert not any(name.startswith(prefix) and name.endswith(("/tip.js", "/tip.css")) for name in archive.namelist()), "Stale payment assets"
     else:
         raise ValueError('Expected an exported IPA or Android App Bundle')
+    assert not any(name.startswith(prefix) and name.endswith(("/tip.js", "/tip.css")) for name in archive.namelist()), "Stale payment assets"
     for path in sorted(dist.rglob('*')):
         if path.is_file():
             relative = path.relative_to(dist).as_posix()

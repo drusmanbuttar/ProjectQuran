@@ -2,7 +2,7 @@ name: Pocket Quran v2 isolated Xcode checks
 on:
   push:
     branches: ['feature/pocket-quran-v2']
-    paths: ['dist/**', 'ios/**', 'package*.json', '.github/workflows/v2-xcode.yml', 'scripts/v2-ios*','scripts/ReaderLinkTests.swift']
+    paths: ['scripts/verify-store-package.py', 'dist/**', 'ios/**', 'package*.json', '.github/workflows/v2-xcode.yml', 'scripts/v2-ios*','scripts/ReaderLinkTests.swift']
 permissions:
   contents: read
 jobs:
