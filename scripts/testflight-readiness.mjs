@@ -25,9 +25,11 @@ try {
   console.log('iOS 2.0.0 build 30:',match.length?match[0].attributes.processingState:'absent');
   const groups = await get('apps/'+appleID+'/betaGroups?limit=200');
   if (groups.links?.next) throw Error('More groups than expected');
-  console.log('Internal group configured:',groups.data.some(g=>g.attributes.isInternal));
-  console.log('Automatic internal distribution:',groups.data.some(g=>g.attributes.isInternal && g.attributes.hasAccessToAllBuilds));
+  if (groups.data.some(g=>typeof g.attributes.isInternalGroup!=='boolean')) throw Error('Unknown group type');
+  console.log('Internal group configured:',groups.data.some(g=>g.attributes.isInternalGroup));
+  console.log('Automatic internal distribution:',groups.data.some(g=>g.attributes.isInternalGroup && g.attributes.hasAccessToAllBuilds));
   if (match.length) {
+    console.log('Build audience:',match[0].attributes.buildAudienceType);
     const beta = await get('builds/'+match[0].id+'/buildBetaDetail');
     console.log('Internal test state:',beta.data.attributes.internalBuildState);
   }
