@@ -30,6 +30,9 @@ try {
   console.log('Automatic internal distribution:',groups.data.some(g=>g.attributes.isInternalGroup && g.attributes.hasAccessToAllBuilds));
   if (match.length) {
     console.log('Build audience:',match[0].attributes.buildAudienceType);
+    if (match.length!==1 || match[0].attributes.expired || match[0].attributes.buildAudienceType!=='INTERNAL_ONLY') {
+      throw Error('Not an active internal-only build');
+    }
     const beta = await get('builds/'+match[0].id+'/buildBetaDetail');
     console.log('Internal test state:',beta.data.attributes.internalBuildState);
     let assigned=false;
