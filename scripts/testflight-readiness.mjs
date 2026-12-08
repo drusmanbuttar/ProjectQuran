@@ -32,6 +32,16 @@ try {
     console.log('Build audience:',match[0].attributes.buildAudienceType);
     const beta = await get('builds/'+match[0].id+'/buildBetaDetail');
     console.log('Internal test state:',beta.data.attributes.internalBuildState);
+    let assigned=false;
+    for(const group of groups.data.filter(g=>g.attributes.isInternalGroup)) {
+      const assignedBuilds=await get('betaGroups/'+group.id+'/builds?fields[builds]=version&limit=200');
+      if (assignedBuilds.data.some(b=>b.id===match[0].id)) {assigned=true; break;}
+      if (assignedBuilds.links?.next) throw Error('Build list incomplete');
+    }
+    console.log('Build assigned to internal group:',assigned);
+  } else {
+    const uploads=await get('apps/'+appleID+'/buildUploads?filter[platform]=IOS&filter[cfBundleShortVersionString]=2.0.0&filter[cfBundleVersion]=30&limit=10');
+    console.log('Apple upload status:',uploads.data.map(u=>u.attributes.state.state).join(', ') || 'none');
   }
 } catch(error) {
   console.error(/^Apple HTTP \d+$/.test(error.message)?error.message:'Could not verify the app and beta configuration.');
