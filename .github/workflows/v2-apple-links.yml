@@ -1,0 +1,35 @@
+name: Check Pocket Quran live Universal Links
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/v2-apple-links.yml', 'signing-review/apple-app-site-association']
+permissions:
+  contents: read
+jobs:
+  universal-links:
+    runs-on: macos-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare the origin and Apple's cached association against the signed app configuration
+        run: |
+          set -euo pipefail
+          fetch() {
+            status=$(curl -sS --fail --retry 2 --max-time 30 -w '%{http_code}' -o "$2" "$1")
+            test "$status" = 200
+            cmp "$2" signing-review/apple-app-site-association
+            echo "Exact match from $1"
+          }
+          fetch https://usmanbuttar.com/.well-known/apple-app-site-association origin.json
+          fetch https://app-site-association.cdn-apple.com/a/v1/usmanbuttar.com apple.json
+      - name: Confirm Apple pattern matching with swcutil
+        run: |
+          set -euo pipefail
+          for route in '#ayah-1' 'surah/2/#ayah-38' 'surah/114/#ayah-6'; do
+            url="https://usmanbuttar.com/apps/pockett-quran/$route"
+            sudo -n swcutil verify -d usmanbuttar.com -j "$PWD/apple.json" -u "$url" 2>&1 | tee verification.log
+            grep -F '897KNU25PM.com.drusmanbuttar.projectquran' verification.log > /dev/null
+            grep -F "Pattern \"$url\" matched" verification.log > /dev/null
+          done
