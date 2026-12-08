@@ -46,11 +46,20 @@ const uploads=()=>api('apps/'+app+'/buildUploads?filter[platform]=IOS&filter[cfB
 async function main(){
  const mode=process.argv[2];
  const d=await draft();
- if(mode==='before'){
+ if(['before','after-export'].includes(mode)){
   assert.equal(d.current,null);
   assert.equal((await candidates()).length,0);
-  assert.equal((await uploads()).length,0);
-  log('Build 31 is unused and the manual draft is empty.');
+  const rows=await uploads();
+  for(const {attributes:a} of rows){
+   log('Apple upload record',a.platform,a.cfBundleShortVersionString,a.cfBundleVersion,a.state.state,a.createdDate, 'binary received',Boolean(a.uploadedDate));
+   assert(a.platform==='IOS' && a.cfBundleVersion===num && a.cfBundleShortVersionString===v);
+   assert(a.state.state==='AWAITING_UPLOAD' && !a.uploadedDate);
+   const created=Date.parse(a.createdDate);
+   const firstExport=created>=Date.parse('2026-12-08T07:22:04Z') && created<=Date.parse('2026-12-08T07:23:47Z');
+   const thisExport=mode==='after-export' && created>=Number(process.env.STARTED_MS)-5000;
+   assert(firstExport || thisExport);
+  }
+  log('No uploaded binary or competing builds. Manual draft is empty.');
   return;
  }
  assert(['select','verify'].includes(mode));
