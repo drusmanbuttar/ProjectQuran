@@ -2,13 +2,13 @@ name: Pocket Quran v2 isolated Xcode checks
 on:
   push:
     branches: ['feature/pocket-quran-v2']
-    paths: ['dist/**', 'ios/**', 'package*.json', '.github/workflows/v2-xcode.yml', 'scripts/v2-ios*']
+    paths: ['dist/**', 'ios/**', 'package*.json', '.github/workflows/v2-xcode.yml', 'scripts/v2-ios*','scripts/ReaderLinkTests.swift']
 permissions:
   contents: read
 jobs:
   simulator:
     if: "!contains(github.event.head_commit.message, '[archive only]') && !contains(github.event.head_commit.message, '[preflight only]')"
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -18,23 +18,27 @@ jobs:
         with:
           node-version: 22
       - run: npm ci && npm run ios:sync && shasum -a 256 -c scripts/v2-content-checksums.sha256
-      - name: Build simulator and exercise native Ayah launch and resume
-        shell: bash
+      - name: Prepare native UI test scheme
+        run: |
+          set -eu
+          gem list -i xcodeproj >/dev/null || gem install xcodeproj -v 1.27.0 --no-document --user-install
+          cp scripts/ReaderLinkTests.swift ios/App/
+          ruby scripts/v2-ios-ui.rb
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in sorted(json.load(sys.stdin)["devices"].items(), reverse=True) if ".iOS-" in k for x in v if "iPhone" in x["name"]))')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
+      - name: Exercise the native prompt and verify both Ayah destinations
         run: |
           set -euo pipefail
-          xcodebuild -version
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for x in v if "iPhone" in x["name"]))')
-          xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/App.app"
+          xcodebuild -project ios/App/App.xcodeproj -scheme ReaderLinkChecks -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/links.xcresult" -derivedDataPath "$RUNNER_TEMP/sim" test
+      - name: Collect native screenshots
+        if: always()
+        run: |
           mkdir -p simulator-evidence
-          for ref in 2/38 114/6; do
-            xcrun simctl openurl "$udid" "pocketquran://ayah/$ref"
-            sleep 9
-            xcrun simctl io "$udid" screenshot "simulator-evidence/ayah-${ref/\//-}.png"
-          done
-          xcrun simctl shutdown "$udid"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/links.xcresult" --output-path "$RUNNER_TEMP/attachments"
+          find "$RUNNER_TEMP/attachments" -type f -iname '*.png' -exec cp {} simulator-evidence/ \;
+          test "$(find simulator-evidence -type f | wc -l)" -ge 2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -43,6 +47,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   archive:
+    if: "!contains(github.event.head_commit.message, '[simulator only]')"
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
