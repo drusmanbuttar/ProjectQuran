@@ -25,9 +25,36 @@ export async function check(env=process.env,send=fetch){
     console.log(stage,name,items.length);
   }
   if(!prod)return;
-  const result=await get('resources/sync?bootstrap=true&resources=quran_core%3A1&per_page=100');
+  // Audit only. Do not persist synchronized records or checkpoint tokens.
   const path='resources/snapshots/quran_core/1';
-  if(!result.sync?.mutations?.some(m=>m.type==='RESOURCE_CREATE' && m.snapshot_url==='/api/v4/'+path))throw Error('Missing official core snapshot path');
+  async function scan(query){
+    let next='resources/sync?'+new URLSearchParams({...query,resources:'quran_core:1',per_page:'100'});
+    const visited=new Set(), changes=[];
+    let sequence;
+    for(;;){
+      if (visited.has(next)||visited.size>=100) throw Error('Invalid Content Sync pagination');
+      visited.add(next);
+      const {sync}=await get(next);
+      if(!Array.isArray(sync?.mutations)||typeof sync.has_more!=='boolean'||!Number.isSafeInteger(sync.sync_until_sequence))
+        throw Error('Invalid Content Sync response');
+      sequence??=sync.sync_until_sequence;
+      if(sequence!==sync.sync_until_sequence)throw Error('Content Sync boundary changed');
+      for(const change of sync.mutations){
+        if(change.resource_group!=='quran_core'||String(change.resource_id)!=='1')throw Error('Unexpected synced resource');
+        if(change.snapshot_url!=null && change.snapshot_url!=='/api/v4/'+path)throw Error('Invalid snapshot path');
+        changes.push(change);
+      }
+      if(!sync.has_more){
+        if(typeof sync.next_sync_token!=='string'||!sync.next_sync_token.trim())throw Error('Missing final sync token');
+        return {changes,token:sync.next_sync_token};
+      }
+      if(typeof sync.next_page_url!=='string'||!/^\/api\/v4\/resources\/sync\?[^#\s]+$/.test(sync.next_page_url))
+        throw Error('Invalid next page path');
+      next=sync.next_page_url.slice('/api/v4/'.length);
+    }
+  }
+  const initial=await scan({bootstrap:'true'});
+  if(!initial.changes.some(m=>m.type==='RESOURCE_CREATE' && m.snapshot_url==='/api/v4/'+path))throw Error('Missing official core snapshot path');
   const payload=await get(path),records=payload.records??payload.snapshot?.records;
   if(!Array.isArray(records))throw Error('No snapshot records');
   const {chapters}=JSON.parse(readFileSync(new URL('../dist/metadata.json',import.meta.url)));
@@ -37,7 +64,9 @@ export async function check(env=process.env,send=fetch){
     totals[row.record_type]=(totals[row.record_type]||0)+1;
     if(row.record_type==='verse'&&(!refs.delete(row.verse_key)||!row.text_uthmani?.trim()))throw Error('Unexpected verse key or empty verse');
   }
-  if(refs.size||totals.chapter!==114||totals.verse!==6236||totals.word!==83665||totals.juz!==30)throw Error('Incomplete Quran core');
+  if(refs.size||totals.chapter!==114||totals.verse!==6236||totals.word!==83665||totals.juz!==30||totals.hizb!==60||totals.rub_el_hizb!==240)throw Error('Incomplete Quran core');
+  const delta=await scan({sync_token:initial.token});
+  if(delta.changes.length)throw Error('Core changed during the audit. Repeat with a fresh snapshot.');
   console.log('All 6,236 verse keys validated in memory. No Foundation content retained.');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)check().catch(e=>{console.error(e.message);process.exitCode=1;});
