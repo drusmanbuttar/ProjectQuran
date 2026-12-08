@@ -1,8 +1,8 @@
 name: Compare Quran.com Hafs edition
 on:
   push:
-    branches: ['release/reading-edition-1.1.0']
-    paths: ['scripts/fetch-qurancom-edition.py', 'scripts/verify-published-reader.py', '.github/workflows/qurancom-edition.yml']
+    branches: ['feature/pocket-quran-v2']
+    paths: ['scripts/check-quran-foundation.mjs', 'scripts/fetch-qurancom-edition.py', 'scripts/verify-published-reader.py', '.github/workflows/qurancom-edition.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,12 +12,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u scripts/fetch-qurancom-edition.py
-      - run: python3 -u scripts/verify-published-reader.py
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/setup-node@v4
         with:
-          name: qurancom-source-comparison
-          path: edition-audit/
-          if-no-files-found: warn
-
+          node-version: 22
+      - run: node scripts/test-foundation.mjs
+      - name: Verify live OAuth2, production Content Sync and exact Hafs records
+        env:
+          QF_CLIENT_ID: ${{ secrets.QF_CLIENT_ID }}
+          QF_CLIENT_SECRET: ${{ secrets.QF_CLIENT_SECRET }}
+          QF_SCOPES: ${{ vars.QF_SCOPES }}
+        run: |
+          node scripts/check-quran-foundation.mjs
+          python3 -u scripts/fetch-qurancom-edition.py

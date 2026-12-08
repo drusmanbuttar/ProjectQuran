@@ -37,7 +37,8 @@ class ReaderPage(HTMLParser):
         elif tag == 'article':
             self.verse = None
 
-source = json.loads(Path('edition-audit/qpc-words.json').read_text())
+with Path('edition-audit/comparison.csv').open(newline='') as report:
+    source={row['verse_key']:row['qurancom_sha256'] for row in csv.DictReader(report)}
 english, urdu = [json.loads(Path(f'dist/{name}.json').read_text()) for name in ('english','urdu')]
 app = json.loads(Path('dist/arabic.json').read_text())
 root = 'https://usmanbuttar.com/apps/pockett-quran/'
@@ -61,7 +62,8 @@ def check(surah):
     result=[]
     for ayah, data in page.rows.items():
         key = f'{surah}:{ayah}'
-        assert data['ar']==app[number][ayah-1]['text']==source[key], key
+        assert data['ar']==app[number][ayah-1]['text'], key
+        assert hashlib.sha256(data['ar'].encode()).hexdigest()==source[key], key
         assert data['en']==english[number][ayah-1]['text'], key
         assert data['ur']==urdu[number][ayah-1]['text'], key
         result.append([key, hashlib.sha256(data['ar'].encode()).hexdigest(), True, True, True])
