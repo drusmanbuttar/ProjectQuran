@@ -6,6 +6,8 @@ tests = project.new_target(:ui_test_bundle, 'ReaderLinkTests', :ios, '17.0')
 tests.add_dependency(app)
 tests.build_configurations.each do |config|
   config.build_settings.update({
+    'PRODUCT_NAME'=>'ReaderLinkTests', 'PRODUCT_MODULE_NAME'=>'ReaderLinkTests',
+    'EXECUTABLE_NAME'=>'ReaderLinkTests', 'CODE_SIGN_STYLE'=>'Automatic',
     'PRODUCT_BUNDLE_IDENTIFIER'=>'com.drusmanbuttar.projectquran.linktests',
     'GENERATE_INFOPLIST_FILE'=>'YES', 'SWIFT_VERSION'=>'5.0',
     'TEST_TARGET_NAME'=>'App', 'TARGETED_DEVICE_FAMILY'=>'1,2'
