@@ -1,0 +1,68 @@
+name: Pocket Quran study screenshots
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['scripts/StudyScreens.swift', '.github/workflows/v2-review-screens.yml']
+permissions:
+  contents: read
+jobs:
+  screens:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    runs-on: macos-26
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Capture full screens from the running simulator
+        env:
+          FAMILY: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run ios:sync
+          shasum -a 256 -c scripts/v2-content-checksums.sha256
+          gem list -i xcodeproj >/dev/null || gem install xcodeproj -v 1.27.0 --no-document --user-install
+          cp scripts/StudyScreens.swift ios/App/ReaderHTTPSChecks.swift
+          ruby scripts/reader-https-host.rb
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys,os
+          devices=[x for k,v in sorted(json.load(sys.stdin)["devices"].items(),reverse=True) if ".iOS-26-" in k for x in v]
+          names=["iPhone 17 Pro Max","iPhone 16 Pro Max"] if os.environ["FAMILY"]=="iPhone" else ["iPad Pro 13-inch","iPad Air 13-inch"]
+          device=next(x for name in names for x in devices if x["name"].startswith(name))
+          print(device["name"],file=sys.stderr)
+          print(device["udid"])')
+          xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl status_bar "$udid" override --time '9:41' --batteryState charged --batteryLevel 100
+          mkdir -p screens
+          (
+            while true; do
+              if dir=$(xcrun simctl get_app_container "$udid" com.drusmanbuttar.projectquran data 2>/dev/null); then
+                for flag in "$dir"/Documents/capture-*; do
+                  test -f "$flag" || continue
+                  name=$(basename "$flag")
+                  xcrun simctl io "$udid" screenshot "screens/$FAMILY-${name#capture-}.png"
+                  rm "$flag"
+                done
+              fi
+              sleep 1
+            done
+          ) &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+          xcodebuild -project ios/App/App.xcodeproj -scheme ReaderHTTPSChecks -configuration Debug -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/build" test
+          test "$(find screens -name '*.png' | wc -l)" -eq 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-${{ matrix.device }}
+          path: screens/*.png
+          retention-days: 5
+          if-no-files-found: error
