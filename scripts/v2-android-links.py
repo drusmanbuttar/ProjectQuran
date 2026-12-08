@@ -42,10 +42,14 @@ for ref,link in [('2:38','pocketquran://ayah/2/38'),('114:6','https://usmanbutta
     # Explicit package tests native intent consumption, independent of domain approval.
     print(adb('shell','am','start','-W','-a','android.intent.action.VIEW','-d',link,'-p',app).decode(),flush=True)
     marker='android-ayah-'+ref.replace(':','-')
-    for attempt in range(12):
+    stable=0
+    for attempt in range(18):
         rows=tree()
         labels=[n.get(k,'') for n in rows.iter('node') for k in ('text','content-desc')]
-        if any(re.search(r'(?<!\d)'+ref+r'(?!\d)',s) for s in labels):
+        # Require the requested verse to remain visible across fresh UI snapshots.
+        found=any(re.search(r'(?<!\d)'+ref+r'(?!\d)',s) for s in labels)
+        stable=stable+1 if found else 0
+        if stable>=3:
             print('Verified visible offline reference',ref,flush=True)
             capture(marker)
             break

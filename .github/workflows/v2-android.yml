@@ -20,7 +20,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - run: npm ci && npm run android:sync
+      - run: npm ci && npm run android:sync && sha256sum -c scripts/v2-content-checksums.sha256
       - name: Build the native app for the emulator
         working-directory: android
         run: ./gradlew assembleDebug
@@ -59,7 +59,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - run: npm ci && npm run android:sync
+      - run: npm ci && npm run android:sync && sha256sum -c scripts/v2-content-checksums.sha256
       - name: Build private APK and check compiled Android launcher labels
         shell: bash
         run: |
@@ -70,7 +70,7 @@ jobs:
           "$tools" dump badging "$apk" > "$RUNNER_TEMP/labels"
           grep -Fx "application-label:'Pocket Quran : Read and Listen'" "$RUNNER_TEMP/labels"
           grep -F "name='com.drusmanbuttar.projectquran.preview'" "$RUNNER_TEMP/labels"
-          openssl cms -encrypt -binary -aes-256-cbc -in "$apk" -outform DER -out "$RUNNER_TEMP/Preview.apk.enc" signing-review/build-recipient.pem
+          openssl cms -encrypt -binary -aes-256-cbc -in "$apk" -outform DER -out "$RUNNER_TEMP/Preview.apk.enc" signing-review/android-recipient.pem
       - name: Build local signed Android bundle and verify reading assets
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -91,10 +91,12 @@ jobs:
           "$tools" dump badging android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/labels"
           grep -Fx "application-label:'Pocket Quran : Read and Listen'" "$RUNNER_TEMP/labels"
           grep -F "name='com.drusmanbuttar.projectquran'" "$RUNNER_TEMP/labels"
+          grep -F "versionCode='220002' versionName='2.0.0'" "$RUNNER_TEMP/labels"
           aab=android/app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify "$aab" | grep -F 'jar verified.'
           python3 scripts/verify-store-package.py "$aab"
-          openssl cms -encrypt -binary -aes-256-cbc -in "$aab" -outform DER -out "$RUNNER_TEMP/Review.aab.enc" signing-review/build-recipient.pem
+          sha256sum "$aab"
+          openssl cms -encrypt -binary -aes-256-cbc -in "$aab" -outform DER -out "$RUNNER_TEMP/Review.aab.enc" signing-review/android-recipient.pem
       - uses: actions/upload-artifact@v4
         if: always()
         with:
