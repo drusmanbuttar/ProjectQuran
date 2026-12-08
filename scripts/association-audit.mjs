@@ -26,8 +26,8 @@ export function androidFile(fingerprints) {
   return [{relation:['delegate_permission/common.handle_all_urls'],target:{namespace:'android_app',
     package_name:app,sha256_cert_fingerprints:hashes.map(x=>x.match(/../g).join(':'))}}];
 }
-async function apple() {
-  if(env.APPLE_APP_ID_PREFIX)return appleFile(env.APPLE_APP_ID_PREFIX);
+async function apple(requireDomains=false) {
+  if(!requireDomains&&env.APPLE_APP_ID_PREFIX)return appleFile(env.APPLE_APP_ID_PREFIX);
   const {APP_STORE_CONNECT_API_KEY_P8:key,APP_STORE_CONNECT_KEY_ID:kid,APP_STORE_CONNECT_ISSUER_ID:iss}=env;
   if(!key||!kid||!iss) throw Error('Credentials unavailable');
   const iat=now(),token=jwt({alg:'ES256',kid,typ:'JWT'},{iss,iat,exp:iat+300,aud:'appstoreconnect-v1'},key);
@@ -35,13 +35,16 @@ async function apple() {
   const {data}=await request(url,bearer(token));
   const ids=data.filter(x=>x.attributes.identifier===app);
   if(ids.length!==1)throw Error('No unique bundle identifier');
+  let enabled=false;
   try {
     const caps=await request('https://api.appstoreconnect.apple.com/v1/bundleIds/'+encodeURIComponent(ids[0].id)+'/bundleIdCapabilities',bearer(token));
-    console.log('Registered Associated Domains capability:',caps.data.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS')?'enabled':'absent');
+    enabled=caps.data.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS');
   } catch {
     const caps=await request('https://api.appstoreconnect.apple.com/v1/bundleIds?filter%5Bidentifier%5D='+app+'&include=bundleIdCapabilities',bearer(token));
-    console.log('Registered Associated Domains capability:',caps.included?.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS')?'enabled':'absent');
+    enabled=caps.included?.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS');
   }
+  console.log('Registered Associated Domains capability:',enabled?'enabled':'absent');
+  if(requireDomains&&!enabled)throw Error('Associated Domains not registered');
   return appleFile(ids[0].attributes.seedId);
 }
 async function android() {
@@ -77,5 +80,8 @@ export async function stage(dir) {
   return complete;
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  if(!await stage(process.argv[2]||'association-review/.well-known'))process.exitCode=2;
+  if(process.argv[2]==='--require-domains'){
+    try{await apple(true);}
+    catch{console.error('Could not confirm registered Associated Domains. Signing was not started.');process.exitCode=2;}
+  } else if(!await stage(process.argv[2]||'association-review/.well-known'))process.exitCode=2;
 }
