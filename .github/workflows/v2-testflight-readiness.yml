@@ -1,0 +1,25 @@
+name: Read-only Pocket Quran iPhone test readiness
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/v2-testflight-readiness.yml', 'scripts/testflight-readiness.mjs']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'drusmanbuttar/ProjectQuran'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check build availability and automatic distribution without making changes
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: node scripts/testflight-readiness.mjs
