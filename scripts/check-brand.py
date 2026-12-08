@@ -29,3 +29,12 @@ for doc in ['APP_STORE_SUBMISSION.md','GOOGLE_PLAY_SUBMISSION.md']:
         entries=[s.split(': ',1)[1].strip('*') for s in lines if s.startswith('- '+field+': ')]
         assert entries==[expected], (doc,field)
 print('PASS: both store title records, both installed labels and unchanged app IDs.')
+
+# Payment-free across all reader surfaces and native bridges.
+import re
+for root in (Path('dist'),Path('ios/App/App'),android,Path('android/app/build.gradle')):
+    for f in ([root] if root.is_file() else root.rglob('*')):
+        if f.suffix in {'.html','.js','.css','.swift','.java','.kt','.xml','.gradle'}:
+            assert f.name not in ('tip.js','tip.css'), f
+            assert not re.search(r'open-tip|QuranTip|support\.tip|tip-dialog|data-tip-buy|import StoreKit|billingclient|com\.android\.vending\.BILLING|\.purchase\(',f.read_text(),re.I), f
+print('PASS: no known tip controls, purchase bridge or billing integrations')

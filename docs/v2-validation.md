@@ -4,6 +4,10 @@
 
 The two signed review packages were built from eca1c3d. Subsequent verification changes do not change the native or reader payloads. Production source remains at 9d849ec. The public release decision is on hold.
 
+## Superseded candidates
+
+Builds 32 and 220003 still contained a tip interface. The updated source removes it and the iOS purchase plugin. The privacy page header changed and its policy body is identical. Rebuild and repeat device checks before release. Pocket Quran will remain free and noncommercial.
+
 ## Evidence
 
 | Check | Result |
