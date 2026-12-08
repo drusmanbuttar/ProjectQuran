@@ -1,0 +1,25 @@
+name: Align the draft iOS title with Google Play
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/store-title-once.yml']
+permissions:
+  contents: read
+jobs:
+  draft-title:
+    if: github.repository == 'drusmanbuttar/ProjectQuran' && github.event.before == '64299e4620db2e13a714783df909593d2646212e' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Save and verify the draft name without submitting or releasing
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: node scripts/ios-draft-title.mjs
