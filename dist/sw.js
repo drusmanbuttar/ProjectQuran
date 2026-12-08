@@ -1,4 +1,4 @@
-const CACHE='pockett-quran-reading-2.0-study-v5';
+const CACHE='pockett-quran-reading-2.0-study-v6';
 const INDOPAK_FONT='./fonts/IndoPak.woff2';
 const FILES=['./','./index.html','./style.css','./tip.css','./tip.js','./fonts/AmiriQuran.ttf','./fonts/UthmanicHafs1Ver18.woff2','./QPC-NOTICE.txt','./QPC-FONT-LICENSE.txt','./AMIRI-OFL.txt','./app.js','./study-content.js','./study-pack.json','./glosses.json','./DigitalKhatt-MIT.txt','./DigitalKhatt-OFL.txt','./quranic-corpus-morphology-0.4.txt','./icons.js','./library.js','./illumination.png','./catalog.js','./arabic.json','./english.json','./urdu.json','./metadata.json','./manifest.webmanifest','./icon.svg','./icon-192.png','./icon-512.png','./sources.json','./DATA-LICENSE.txt','./TANZIL-LICENSE.txt','./privacy.html','./support.html'];
 self.addEventListener('install', event=>{

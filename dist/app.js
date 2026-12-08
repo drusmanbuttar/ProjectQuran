@@ -445,10 +445,30 @@ function render() {
     const target=state.target;
     const settle=()=>{
       if(serial!==navigationSerial)return;
-      if(target){const el=document.getElementById('v-'+target);el?.scrollIntoView({block:'start'});el?.classList.add('arrived');}
-      state.readerReady=true;setRecent(target||state.rows[0].ref);
+      setRecent(target||state.rows[0].ref);
+      if(target){
+        const el=document.getElementById('v-'+target);
+        el?.classList.add('arrived');
+        el?.scrollIntoView({block:'start'});
+      }
+      state.readerReady=true;
     };
-    Promise.resolve(document.fonts?.ready).then(()=>requestAnimationFrame(settle));
+    if (!target) { requestAnimationFrame(settle); return; }
+    // WebKit can return the previous view's already-resolved fonts.ready
+    // before measuring this surah. Even one fewer line in earlier verses
+    // can move the landing point past the requested Ayah.
+    const font=script==='indopak'?'Pocket Quran Indo-Pak':'QPC Hafs';
+    const sample=index.byRef.get(target).ar;
+    const face=document.fonts?.load?.(arabicSize+'px "'+font+'"',sample);
+    Promise.resolve(face).catch(()=>{}).then(()=>{
+      if(serial!==navigationSerial)return;
+      requestAnimationFrame(()=>{
+        if(serial!==navigationSerial)return;
+        // Resolve layout before reading the font set's readiness promise.
+        void main.offsetHeight;
+        Promise.resolve(document.fonts?.ready).then(()=>requestAnimationFrame(settle));
+      });
+    });
   }
 }
 function redrawVerses() {

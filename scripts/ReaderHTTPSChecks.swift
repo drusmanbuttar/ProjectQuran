@@ -24,15 +24,16 @@ final class ReaderHTTPSChecks: XCTestCase {
               return link.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
             })()
             """
-            var arrived = false
+            var stableSamples = 0
             let limit = Date().addingTimeInterval(120)
             repeat {
                 try await Task.sleep(nanoseconds: 1_000_000_000)
                 if let hit = try? await web.evaluateJavaScript(probe) as? Bool, hit {
-                    arrived = true
-                    break
-                }
+                    stableSamples += 1
+                    if stableSamples == 3 { break }
+                } else { stableSamples = 0 }
             } while Date() < limit
+            let arrived = stableSamples == 3
             if let image = try? await web.takeSnapshot(configuration: nil) {
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "HTTPS-" + ref.replacingOccurrences(of: ":", with: "-")

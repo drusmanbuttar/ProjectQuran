@@ -48,3 +48,31 @@ assert.match(route('#reader?surah=114'),/id="v-114:6"/);
 assert.match(route('#unknown'),/Reading room/);
 assert.match(route('#sources'),/QuranEnc.com/);
 console.log('PASS: production view functions, direct links, old bookmarks and pin, Urdu selection, Arabic sizing, three-script search, all study routes, continuous Surah and Juz reading.');
+
+// Simulate a cold WKWebView where the previous page's fonts.ready is already
+// resolved. Navigation must await the new page's Arabic face and discard stale work.
+let resolveFont;
+const jumps=[];
+context.document.fonts.ready=Promise.resolve();
+context.document.fonts.load=(font,text)=>{
+  assert.ok(font.includes('QPC Hafs'));
+  assert.ok(text.length>0);
+  return new Promise(resolve=>{ resolveFont=resolve; });
+};
+for(const ref of ['2:38','114:6'])node('v-'+ref).scrollIntoView=()=>jumps.push(ref);
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+route('#reader?surah=2&ayah=2:38');
+await tick();
+assert.deepEqual(jumps,[]);
+resolveFont();
+await tick();
+assert.deepEqual(jumps,['2:38']);
+route('#reader?surah=2&ayah=2:38');
+const resolveOld=resolveFont;
+route('#reader?surah=114&ayah=114:6');
+resolveFont();
+await tick();
+resolveOld();
+await tick();
+assert.deepEqual(jumps,['2:38','114:6']);
+console.log('PASS: delay verse placement until the Arabic face loads and ignore superseded links.');
