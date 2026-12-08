@@ -2,7 +2,7 @@ name: Compare Quran.com Hafs edition
 on:
   push:
     branches: ['feature/pocket-quran-v2']
-    paths: ['scripts/check-quran-foundation.mjs', 'scripts/fetch-qurancom-edition.py', 'scripts/verify-published-reader.py', '.github/workflows/qurancom-edition.yml']
+    paths: ['scripts/check-quran-foundation.mjs', 'scripts/fetch-qurancom-edition.py', 'scripts/compare-hafs.mjs', 'scripts/verify-published-reader.py', '.github/workflows/qurancom-edition.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,4 +23,3 @@ jobs:
           QF_SCOPES: ${{ vars.QF_SCOPES }}
         run: |
           node scripts/check-quran-foundation.mjs
-          python3 -u scripts/fetch-qurancom-edition.py

@@ -1,7 +1,7 @@
 // Server only. Never cache Foundation responses or send app user data.
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-export async function check(env=process.env,send=fetch){
+export async function check(env=process.env,send=fetch,audit){
   const {QF_CLIENT_ID:client,QF_CLIENT_SECRET:secret,QF_ENVIRONMENT:stage='production'}=env;
   if(!client || !secret)throw Error('Production Content credentials are missing. Configure QF_CLIENT_ID and QF_CLIENT_SECRET.');
   if(!['prelive','production'].includes(stage))throw Error('Invalid environment');
@@ -65,8 +65,9 @@ export async function check(env=process.env,send=fetch){
     if(row.record_type==='verse'&&(!refs.delete(row.verse_key)||!row.text_uthmani?.trim()))throw Error('Unexpected verse key or empty verse');
   }
   if(refs.size||totals.chapter!==114||totals.verse!==6236||totals.word!==83665||totals.juz!==30||totals.hizb!==60||totals.rub_el_hizb!==240)throw Error('Incomplete Quran core');
+  if(audit)await audit(get);
   const delta=await scan({sync_token:initial.token});
   if(delta.changes.length)throw Error('Core changed during the audit. Repeat with a fresh snapshot.');
   console.log('All 6,236 verse keys validated in memory. No Foundation content retained.');
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)check().catch(e=>{console.error(e.message);process.exitCode=1;});
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)check(process.env,fetch,(await import("./compare-hafs.mjs")).compare).catch(e=>{console.error(e.message);process.exitCode=1;});

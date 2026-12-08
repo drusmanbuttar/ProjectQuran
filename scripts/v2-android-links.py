@@ -46,6 +46,20 @@ for ref,link in [('2:38','pocketquran://ayah/2/38'),('114:6','https://usmanbutta
     for attempt in range(18):
         rows=tree()
         labels=[n.get(k,'') for n in rows.iter('node') for k in ('text','content-desc')]
+        # A cold emulator may report a launcher ANR over a healthy WebView.
+        # Only use the system Wait control for the launcher. Fail any reader ANR.
+        anr=[label for label in labels if "isn't responding" in label or "isn’t responding" in label]
+        if anr:
+            if not all(label.startswith('Pixel Launcher ') for label in anr):
+                capture(marker+'-anr')
+                raise RuntimeError('Application not responding')
+            wait=next((n for n in rows.iter('node') if n.get('text')=='Wait' and n.get('package')=='android'),None)
+            if wait is not None:
+                print('Waiting for Pixel Launcher on the test emulator',flush=True)
+                tap(wait)
+            stable=0
+            time.sleep(2)
+            continue
         # Require the requested verse to remain visible across fresh UI snapshots.
         found=any(re.search(r'(?<!\d)'+ref+r'(?!\d)',s) for s in labels)
         stable=stable+1 if found else 0
