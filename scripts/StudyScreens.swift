@@ -30,6 +30,8 @@ final class StudyScreens: XCTestCase {
             throw NSError(domain:"Screenshot timeout", code:2)
         }
         try await waitFor("document.querySelector('nav a')")
+        let hasTip = try await web.evaluateJavaScript("!!document.querySelector('#open-tip,#tip-dialog,[data-tip-buy]') || !!window.Capacitor?.isPluginAvailable?.('QuranTip')")
+        XCTAssertEqual(hasTip as? Bool, false, "Unexpected payment UI or native plugin")
         _ = try await web.evaluateJavaScript("location.hash='#reader?surah=1&ayah=1:2'")
         try await capture("01-reader", "document.querySelector('[data-ref=\"1:2\"] .arabic')")
         _ = try await web.evaluateJavaScript("document.querySelector('[data-ref=\"1:2\"] .ayah-study summary').click()")
