@@ -1,0 +1,74 @@
+name: Pocket Quran v2 isolated Xcode checks
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['dist/**', 'ios/**', 'package*.json', '.github/workflows/v2-xcode.yml', 'scripts/v2-ios*']
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run ios:sync && shasum -a 256 -c scripts/v2-content-checksums.sha256
+      - name: Build simulator and exercise native Ayah launch and resume
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for x in v if "iPhone" in x["name"]))')
+          xcrun simctl boot "$udid" || xcrun simctl bootstatus "$udid" -b
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/App.app"
+          mkdir -p simulator-evidence
+          for ref in 2/38 114/6; do
+            xcrun simctl openurl "$udid" "pocketquran://ayah/$ref"
+            sleep 9
+            xcrun simctl io "$udid" screenshot "simulator-evidence/ayah-${ref/\//-}.png"
+          done
+          xcrun simctl shutdown "$udid"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-evidence
+          path: simulator-evidence/*.png
+          if-no-files-found: error
+          retention-days: 5
+  archive:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm run ios:sync && shasum -a 256 -c scripts/v2-content-checksums.sha256
+      - name: Create local device archive
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Quran.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO clean archive
+      - name: Export to runner disk only and verify signature and entitlements
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: bash scripts/v2-ios-export.sh
+      - name: Retain only the encrypted test candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-ios-candidate
+          path: ${{ runner.temp }}/PocketQuran.ipa.enc
+          retention-days: 3
+          if-no-files-found: error

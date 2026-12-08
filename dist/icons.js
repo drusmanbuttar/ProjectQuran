@@ -1,5 +1,7 @@
 // Small outline symbols shared by navigation and reader actions.
 const paths = {
+  share: '<path d="M12 15V3m-5 5 5-5 5 5M7 11H4v10h16V11h-3"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
   home: '<path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
   book: '<path d="M3 4c3-1 6-.5 9 2 3-2.5 6-3 9-2v15c-3-1-6-.5-9 2-3-2.5-6-3-9-2zM12 6v15"/>',
   study: '<path d="m12 2 3 3 4 1 1 4 2 2-2 3-1 4-4 1-3 2-3-2-4-1-1-4-2-3 2-2 1-4 4-1z"/><path d="m15 9-2 5-4 1 1-4z"/>',

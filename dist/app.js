@@ -2,6 +2,8 @@ import {prophets, topics, tracks} from './catalog.js';
 import {icon} from './icons.js';
 import {fold, parseRef, expandReferences, makeIndex, findPassages} from './library.js';
 
+import {ayahLink, validateStudyPack, parseCorpus, INDOPAK_FONT, bindAyahLinks, wordEntries} from './study-content.js';
+
 const $ = selector => document.querySelector(selector);
 const main = $('#main');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,7 +14,34 @@ const studyItems = [
 ];
 const state = {view:'', rows:[], mode:'surah', id:1, readerReady:false, directory:'surah', filter:'', query:'', hits:null, limit:24};
 let db, meta, index, related, scrollTimer, searchTimer, theme, language, arabicSize, saved, readingPin, recent;
+let completed = new Set();
 let navigationSerial = 0;
+let studyContent, corpusPromise, script, translationSize, translationIds, compare;
+const bundledEditions = [
+  {id:'pickthall', language:'en', name:'English · Pickthall', field:'en'},
+  {id:'junagarhi', language:'ur', name:'Urdu · Junagarhi', field:'ur'}
+];
+const translationEditions = () => [...bundledEditions, ...studyContent.editions.filter(e=>e.kind==='translation')];
+const editionFor = id => translationEditions().find(e=>e.id===id);
+const indoPak = () => studyContent.editions.find(e=>e.kind==='indopak');
+function selectedEditions(lang) {
+  const available = translationEditions().filter(e=>e.language===lang);
+  const primary = available.find(e=>e.id===translationIds[lang]) || available[0];
+  const secondary = available.find(e=>e.id===translationIds[lang+'-compare'] && e!==primary)
+    || available.find(e=>e!==primary);
+  return compare && secondary ? [primary, secondary] : [primary];
+}
+async function shareVerse(ref) {
+  const url = ayahLink(ref);
+  try {
+    if (navigator.share) { await navigator.share({title:'Pocket Quran · Ayah '+ref, url}); return; }
+    await navigator.clipboard.writeText(url);
+    toast('Ayah link copied.');
+  } catch (error) {
+    if (error?.name==='AbortError') return;
+    window.prompt('Copy the link to ayah '+ref, url);
+  }
+}
 function read(key, fallback) {
   try {return JSON.parse(localStorage.getItem('pq-'+key)) ?? fallback;} catch {return fallback;}
 }
@@ -25,11 +54,20 @@ function toast(message) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('visible'), 2600);
 }
 function restore() {
+  const records=read('completed',[]);
+  completed=new Set(Array.isArray(records)?records.filter(ref=>index.byRef.has(ref)):[]);
+  document.documentElement.dataset.layout=read('layout','stacked')==='columns'?'columns':'stacked';
   theme = read('theme','paper') === 'night' ? 'night' : 'paper';
   language = read('language','both');
   if (!['ar','ur','en','both'].includes(language)) language = 'both';
   arabicSize = Number(read('arabic-size',34));
   if (!Number.isFinite(arabicSize) || arabicSize < 28 || arabicSize > 52) arabicSize = 34;
+  script = read('script','uthmani')==='indopak' && indoPak() ? 'indopak' : 'uthmani';
+  translationSize = Number(read('translation-size',17));
+  if (!Number.isInteger(translationSize) || translationSize<14 || translationSize>34) translationSize=17;
+  const editions = read('translation-editions',{});
+  translationIds = editions && typeof editions==='object' && !Array.isArray(editions) ? editions : {};
+  compare = read('compare-translations',false)===true;
   const stored = read('saved',[]);
   saved = new Set(Array.isArray(stored) ? stored.map(r => parseRef(r,db.ar)).filter(Boolean) : []);
   readingPin = parseRef(read('last-read',''),db.ar);
@@ -40,6 +78,7 @@ function restore() {
 function applyAppearance() {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.setProperty('--arabic-size', arabicSize+'px');
+  document.documentElement.style.setProperty('--translation-size', translationSize+'px');
   $('meta[name="theme-color"]').content = theme==='night'?'#101d1b':'#f8f6ef';
   const toggle = $('button[data-theme]'); toggle.innerHTML = icon(theme==='night'?'sun':'moon');
   toggle.setAttribute('aria-label',theme==='night'?'Switch to paper mode':'Switch to night mode');
@@ -115,8 +154,25 @@ function matches() {
 function updateSearch(q) {
   state.query=q;state.limit=24;state.hits=findPassages(q,db,index,meta);$('#matches').innerHTML=matches();
 }
+function editionSelect(lang, suffix='', excluded='') {
+  const editions = translationEditions().filter(e=>e.language===lang && e.id!==excluded);
+  if (editions.length<1) return '';
+  const selected = selectedEditions(lang)[suffix?1:0]?.id;
+  return `<label>${lang==='en'?'English':'Urdu'} ${suffix?'comparison':'edition'}
+    <select data-edition="${lang+suffix}">${editions.map(e=>`<option value="${esc(e.id)}" ${selected===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></label>`;
+}
+function editionSettings() {
+  const languages = ['en','ur'].filter(lang=>translationEditions().filter(e=>e.language===lang).length>1);
+  if (!languages.length) return '';
+  return `<label><input id="compare-translations" type="checkbox" ${compare?'checked':''}> Compare translations</label>`+
+    languages.map(lang=>editionSelect(lang)+(compare?editionSelect(lang,'-compare',selectedEditions(lang)[0].id):'')).join('');
+}
 function readingSettings() {
-  return `<div class="settings"><label>Translation<select id="language">${[['both','English + Urdu'],['ar','Arabic only'],['en','English · Pickthall'],['ur','Urdu · Junagarhi']].map(([id,text])=>`<option value="${id}" ${language===id?'selected':''}>${text}</option>`).join('')}</select></label>
+  return `<div class="settings"><label>Translation<select id="language">${[['both','English + Urdu'],['ar','Arabic only'],['en','English'],['ur','Urdu']].map(([id,text])=>`<option value="${id}" ${language===id?'selected':''}>${text}</option>`).join('')}</select></label>
+    <label>Arabic script<select id="reading-script"><option value="uthmani">Uthmani</option><option value="indopak" ${indoPak()?'':'disabled'} ${script==='indopak'?'selected':''}>Indo-Pak${indoPak()?'':' (unavailable)'}</option></select></label>
+    <label>Translation text size <input id="translation-size" type="range" min="14" max="34" value="${translationSize}"><output id="translation-size-value">${translationSize} px</output></label>
+    <label>Comparison layout<select id="layout"><option value="stacked">Stacked</option><option value="columns" ${document.documentElement.dataset.layout==='columns'?'selected':''}>Side by side</option></select></label>
+    <div id="edition-settings">${editionSettings()}</div>
     <div><span class="field-label">Arabic text size</span><div class="zoom"><button data-size="-2" aria-label="Decrease Arabic size" ${arabicSize<=28?'disabled':''}>A−</button><output>${arabicSize} px</output><button data-size="2" aria-label="Increase Arabic size" ${arabicSize>=52?'disabled':''}>A+</button></div></div></div>`;
 }
 let recitation;
@@ -134,37 +190,83 @@ function listen(button) {
   const same = recitation?.button === button;
   closeRecitation();
   if (same) return;
-  const row = index.byRef.get(button.dataset.listen);
   const panel = document.createElement('div');
   const caption = document.createElement('p');
-  caption.textContent = 'Abdul Rahman Al-Sudais · AlQuran Cloud · ' + row.ref;
   const audio = document.createElement('audio');
   audio.controls = true;
   audio.style.maxWidth = '100%';
-  audio.setAttribute('aria-label', 'Recitation of ayah ' + row.ref);
   panel.append(caption, audio);
-  button.closest('.verse-head').after(panel);
-  button.setAttribute('aria-expanded', 'true');
-  recitation = {audio, panel, button};
+  const player = {audio, panel, button};
+  recitation = player;
+
+  // Reuse the user-activated media element for subsequent ayat on mobile.
+  function playAt(target) {
+    const row = index.byRef.get(target.dataset.listen);
+    player.button.setAttribute('aria-expanded','false');
+    player.button = target;
+    target.setAttribute('aria-expanded','true');
+    target.closest('.verse-head').after(panel);
+    caption.textContent = 'Abdul Rahman Al-Sudais · AlQuran Cloud · ' + row.ref;
+    audio.setAttribute('aria-label','Recitation of ayah '+row.ref);
+    audio.src = 'https://cdn.islamic.network/quran/audio/64/ar.abdurrahmaansudais/' + row.audioNumber + '.mp3';
+    audio.play().catch(() => {
+      if (recitation===player && player.button===target && !audio.error) toast('Tap play in the audio controls to listen.');
+    });
+  }
   audio.addEventListener('error', () => {
-    if (recitation?.audio === audio) caption.textContent = 'Audio unavailable for ' + row.ref + '. Check your connection and tap Listen again to reopen.';
+    if (recitation===player && audio.error) caption.textContent = 'Audio unavailable for '+player.button.dataset.listen+'. Check your connection and tap Listen again to reopen.';
   });
-  audio.src = 'https://cdn.islamic.network/quran/audio/64/ar.abdurrahmaansudais/' + row.audioNumber + '.mp3';
-  audio.play().catch(() => {
-    if (recitation?.audio === audio && !audio.error) toast('Tap play in the audio controls to listen.');
+  audio.addEventListener('ended',()=>{
+    if (recitation!==player || !audio.ended) return;
+    const next=player.button.closest('.verse').nextElementSibling?.querySelector('[data-listen]');
+    if (!next) return;
+    playAt(next);
+    next.closest('.verse').scrollIntoView({block:'start'});
   });
+  playAt(button);
+}
+function editionNotes(edition,ref) {
+  const note=edition.notes?.[ref];
+  return note ? `<details class="source-note"><summary>Translator’s notes</summary><p lang="${edition.language}" dir="auto" translate="no">${esc(note)}</p></details>` : '';
+}
+function verseTranslations(row) {
+  const langs = language==='both'?['en','ur']:language==='ar'?[]:[language];
+  return langs.map(lang=>`<div class="translation-comparison">${selectedEditions(lang).map(edition=>
+    `<div class="translation ${lang==='ur'?'urdu':''}"><small>${esc(edition.name)}</small><p lang="${lang}" dir="${lang==='ur'?'rtl':'ltr'}" translate="no">${esc(edition.field?row[edition.field]:edition.verses[row.ref])}</p>${editionNotes(edition,row.ref)}</div>`).join('')}</div>`).join('');
+}
+function tafsirsFor(ref) {
+  return studyContent.editions.filter(e=>e.kind==='tafsir' && e.verses[ref]);
+}
+function tafsirLibrary(params) {
+  const ref=parseRef(params.get('ayah') || '',db.ar) || position().ref;
+  const editions=tafsirsFor(ref);
+  const row=index.byRef.get(ref);
+  const adjacent=offset=>index.verses[row.audioNumber-1+offset];
+  const step=(offset,label)=>adjacent(offset)?`<a href="#tafsir?ayah=${adjacent(offset).ref}">${label} · ${adjacent(offset).ref}</a>`:'';
+  return `<a class="back" href="${urlFor(ref)}">Read ayah ${ref}</a>`+
+    title('Tafsir · '+ref,meta.chapters[row.s-1].transliteration)+
+    `<form id="tafsir-jump"><label>Surah and ayah <input required value="${ref}" name="reference"></label><button class="solid">Go</button></form>
+     <article class="commentary"><p class="arabic${script==='indopak'?' indopak':''}" dir="rtl" lang="ar" translate="no">${esc(script==='indopak'?indoPak().verses[ref]:row.ar)}</p>
+     ${editions.map(e=>`<section class="source-block"><h2>${esc(e.name)}</h2><p class="tafsir-text" dir="rtl" lang="ar" translate="no">${esc(e.verses[ref])}</p><a href="#sources">${esc(e.revision)}</a></section>`).join('')||'<p>No commentary available for this ayah.</p>'}
+     </article><div class="stepper">${step(-1,'Previous')}${step(1,'Next')}</div>`;
+}
+function verseStudy(ref) {
+  const tafsir=tafsirsFor(ref).length?`<a class="text-link" href="#tafsir?ayah=${ref}">Tafsir · ${ref}</a>`:'';
+  return `${tafsir}<details class="ayah-study" data-study-ref="${ref}"><summary>Word study</summary><div class="study-content"></div></details>`;
 }
 function verse(row) {
   const {ref}=row, isSaved=saved.has(ref), isPin=readingPin===ref;
   const chips=related.get(ref)||[];
   return `<article class="verse" id="v-${ref}" data-ref="${ref}" aria-label="Ayah ${ref}">
     <div class="verse-head"><a class="verse-id" href="${urlFor(ref)}" aria-label="Read ayah ${ref} in its surah">${ref}</a><div class="verse-actions">
-    <button class="icon-button" data-listen="${ref}" aria-expanded="false" aria-label="Listen to ayah ${ref} with Al-Sudais" title="Listen with Al-Sudais">▶</button>
+    <button class="icon-button" data-share="${ref}" aria-label="Share ayah ${ref}" title="Share ayah">${icon('share')}</button>
+    <button class="icon-button" data-listen="${ref}" aria-expanded="false" aria-label="Listen to ayah ${ref} with Al-Sudais" title="Listen with Al-Sudais">${icon('play')}</button>
     <button class="icon-button" data-pin="${ref}" aria-pressed="${isPin}" aria-label="Set reading pin at ${ref}" title="Pin reading place">${icon('pin')}</button>
     <button class="icon-button" data-save="${ref}" aria-pressed="${isSaved}" aria-label="${isSaved?'Remove saved':'Save'} ayah ${ref}" title="${isSaved?'Remove saved ayah':'Save ayah'}">${icon('saved')}</button></div></div>
-    <p class="arabic" lang="ar" dir="rtl">${esc(row.ar)}</p>
-    ${language==='both'||language==='en'?`<div class="translation"><small>English · Pickthall</small><p lang="en">${esc(row.en)}</p></div>`:''}
-    ${language==='both'||language==='ur'?`<div class="translation urdu"><small>Urdu · Junagarhi</small><p lang="ur" dir="rtl">${esc(row.ur)}</p></div>`:''}
+    <p class="arabic${script==='indopak'?' indopak':''}" lang="ar" dir="rtl" translate="no">${esc(script==='indopak'?indoPak().verses[ref]:row.ar)}</p>
+    <div class="verse-translations">${verseTranslations(row)}</div>
+    <button class="outline" data-complete="${ref}" aria-pressed="${completed.has(ref)}">Mark read · ${ref}</button>
+    ${verseStudy(ref)}
     ${chips.length?`<div class="chips">${chips.map(t=>`<a href="#topics?item=${t.id}">${esc(t.name)}</a>`).join('')}</div>`:''}</article>`;
 }
 function reader(params) {
@@ -182,6 +284,7 @@ function reader(params) {
     <header class="chapter-head"><div class="eyebrow">${label} ${String(id).padStart(2,'0')}${isSurah?' · '+esc(c.type):''}</div>
       <h1>${esc(name)}</h1><p>${isSurah?esc(c.translation):'From '+state.rows[0].ref+' to '+end.ref} · ${state.rows.length} ayat</p>
       ${isSurah?`<div class="chapter-ar" lang="ar" dir="rtl">${esc(c.name)}</div>`:''}</header>
+    <p role="status" id="completion">${completed.size} of 6,236 ayat marked read</p><p class="reading-position" id="reading-position">Ayah ${state.target||state.rows[0].ref}</p>
     <div class="reader-tools"><details id="reader-settings"><summary>${icon('settings')} Reading settings</summary>${readingSettings()}</details>
     <details id="reader-jump"><summary>${icon('book')} Go to ayah</summary><form id="jump"><label>${isSurah?'Ayah number':'Surah:ayah in this juz'}<input id="ayah" ${isSurah?'inputmode="numeric"':''} autocomplete="off" required placeholder="${isSurah?'1–'+state.rows.length:'e.g. '+state.rows[0].ref}"></label><button class="solid">Go</button></form></details></div>
     <div class="verses">${state.rows.map(verse).join('')}</div><div class="stepper">
@@ -189,7 +292,9 @@ function reader(params) {
     ${id<group.length-1?`<a href="#reader?${mode}=${id+1}">Next ${mode} ${icon('arrow')}</a>`:''}</div>`;
 }
 function studyView(view, params) {
-  if (view==='study') return title('Connected study','Follow a name, theme or event back to its Quranic passages.')+studyLinks()+'<a class="text-link" href="#sources">Sources &amp; research method '+icon('arrow')+'</a>';
+  if (view==='tafsir') return tafsirLibrary(params);
+  if (view==='roots') return rootsView();
+  if (view==='study') return title('Connected study','Follow a name, theme or event back to its Quranic passages.')+studyLinks()+'<p><a href="#tafsir">Tafsir library</a></p><p><a href="#roots">Quranic root dictionary</a></p>'+'<a class="text-link" href="#sources">Sources &amp; research method '+icon('arrow')+'</a>';
   const trackId=Object.prototype.hasOwnProperty.call(tracks,params.get('path'))?params.get('path'):'origins';
   const path=tracks[trackId];
   const items=view==='prophets'?prophets:view==='topics'?topics:view==='timeline'?path.events:[];
@@ -223,17 +328,92 @@ function savedView() {
 }
 function sourceView() {
   const links=[
+    ['Word meanings','Quranics (2026), word dataset v5, 25 November 2026, CC BY 4.0. English and Urdu segment glosses grouped by word. Pronouns and disconnected letters with missing glosses are labelled from Corpus grammar. These are vocabulary aids.','Quranics dataset','https://quranics.net/en/downloads.html'],
+    ['Gloss licence','Credit to Quranics for the lexicon glosses.','Creative Commons Attribution 4.0','https://creativecommons.org/licenses/by/4.0/'],
+    ['Indo-Pak text','DigitalKhatt contributors. Reading lines joined and surah headings excluded.','DigitalKhatt MIT terms','DigitalKhatt-MIT.txt'],
+    ['Indo-Pak font','DigitalKhatt Indo-Pak variable font.','SIL Open Font License','DigitalKhatt-OFL.txt'],
     ['Arabic Quran','QPC Hafs from the King Fahd Glorious Quran Printing Complex. Every numbered ayah is checked character for character against the Quran.com word records.','Edition and source','QPC-NOTICE.txt'],
     ['English interpretation','Marmaduke Pickthall, The Meaning of the Glorious Koran (1930). Translations present the meanings of the Arabic text.','Dataset provenance','sources.json'],
     ['Urdu interpretation','Muhammad Junagarhi, distributed by QuranEnc.com, version 1.1.3.','QuranEnc edition','https://quranenc.com/en/browse/urdu_junagarhi'],
     ['Arabic typography','QPC Hafs renders the ayat offline. Amiri Quran is used for headings. Surah and juz metadata comes from Tanzil.','QPC font licence','QPC-FONT-LICENSE.txt'],
     ['Connected study','Muhammad Usman Buttar began this research project in 2015. Its prophetic narratives, timelines and themes form a selective editorial index. Some ayat appear under several themes. Each entry links to its source passages.','Dataset licence','DATA-LICENSE.txt']
   ];
-  return title('Sources & method')+links.map(([h,body,label,href])=>`<section class="source-block"><h2>${h}</h2><p>${body}</p><a href="${href}" target="_blank" rel="noopener">${label} ↗</a></section>`).join('')+
+  const attribution = studyContent.editions.map(e=>
+      `<section class="source-block"><h2>${esc(e.name)}</h2><p>${esc(e.revision)}</p><a href="${esc(e.source)}" rel="noopener" target="_blank">Source</a> · <a href="${esc(e.license)}" rel="noopener" target="_blank">Licence</a>${e.fontLicense?` · <a href="${esc(e.fontLicense)}" rel="noopener" target="_blank">Font licence</a>`:''}</section>`).join('')+
+    '<section class="source-block"><h2>Quranic Arabic Corpus</h2><p>Morphology v0.4, copyright © 2011 Kais Dukes, GNU General Public License. The source file retains the original corpus and Tanzil notices.</p><a href="https://corpus.quran.com/download/" rel="noopener" target="_blank">Quranic Arabic Corpus</a> · <a href="quranic-corpus-morphology-0.4.txt" target="_blank">Annotation and notices</a></section>';
+  return title('Sources & method')+attribution+links.map(([h,body,label,href])=>`<section class="source-block"><h2>${h}</h2><p>${body}</p><a href="${href}" target="_blank" rel="noopener">${label} ↗</a></section>`).join('')+
     '<a class="text-link" href="TANZIL-LICENSE.txt" target="_blank">Tanzil metadata notice ↗</a> · <a class="text-link" href="AMIRI-OFL.txt" target="_blank">Amiri heading font licence ↗</a>';
 }
+function loadCorpus() {
+  if (!corpusPromise) corpusPromise = fetch('./quranic-corpus-morphology-0.4.txt').then(response=>{
+    if (!response.ok) throw Error('Corpus unavailable');
+    return response.text();
+  }).then(text=>parseCorpus(text,index.byRef)).catch(error=>{
+    corpusPromise=null;
+    throw error;
+  });
+  return corpusPromise;
+}
+function rootMatches(query, roots) {
+  const root = fold(query);
+  if (!root) return '<p>Enter an Arabic root or select one below.</p>'+[...roots.keys()]
+    .sort((a,b)=>a.localeCompare(b,'ar')).map(key=>`<a href="#roots?root=${encodeURIComponent(key)}" lang="ar" dir="rtl">${esc(key)}</a>`).join(' ');
+  const matches = [...roots].filter(([key])=>fold(key)===root);
+  if (!matches.length) return '<p>No matching root.</p>';
+  const passages=new Set(matches.flatMap(([,refs])=>[...refs]));
+  const links=['topics','prophets'].flatMap(section=>
+    (section==='topics'?topics:prophets).filter(item=>expandReferences(item.refs,db.ar).some(ref=>passages.has(ref)))
+      .map(item=>`<a href="#${section}?item=${item.id}">${esc(item.name||item.title)}</a>`));
+  return (links.length?'<h2>Related study</h2><div class="chips">'+links.join(' ')+'</div>':'')+matches.map(([key,refs])=>`<h2 lang="ar" dir="rtl">${esc(key)}</h2><p>${refs.size} ayat</p><ul>${[...refs].map(ref=>`<li><a href="${urlFor(ref)}">${ref}</a></li>`).join('')}</ul>`).join('');
+}
+function rootsView() {
+  const root = new URLSearchParams(location.hash.split('?')[1]).get('root') || '';
+  loadCorpus().then(({roots})=>{
+    if ($('#root-query')) $('#root-results').innerHTML=rootMatches($('#root-query').value,roots);
+  }).catch(()=>{if ($('#root-results')) $('#root-results').textContent='Quranic Arabic Corpus could not open.';});
+  return title('Quranic root dictionary')+`<label>Arabic root<input id="root-query" dir="rtl" value="${esc(root)}"></label><div id="root-results"><p role="status">Opening the Quranic Arabic Corpus…</p></div>`;
+}
+let glossPromise;
+function loadGlosses() {
+  if (!glossPromise) glossPromise=fetch('./glosses.json').then(response=>{
+    if(!response.ok) throw Error('Word meanings unavailable');
+    return response.json();
+  }).catch(error=>{glossPromise=null;throw error;});
+  return glossPromise;
+}
+function wordCard(entry) {
+  const {number,form,parts,label,grammatical}=entry;
+  const analysis=parts.map(part=>`<li><b dir="rtl" lang="ar">${esc(part.form||'∅')}</b> · ${esc(part.tag)}
+    ${part.root?` · Root <a href="#roots?root=${encodeURIComponent(part.root)}" lang="ar" dir="rtl">${esc(part.root)}</a>`:''}
+    ${part.lemma?` · Lemma <span lang="ar" dir="rtl">${esc(part.lemma)}</span>`:''}
+    <small>${esc(part.features)}</small></li>`).join('');
+  return `<details class="word-card" translate="no"><summary><span>${number}</span><b lang="ar" dir="rtl">${esc(form)}</b>
+    <span lang="en">${esc(label[0])}</span><span lang="ur" dir="rtl">${esc(label[1])}</span></summary>
+    <ul>${analysis}</ul><small>${grammatical?'Grammatical label':'Quranics · lexical gloss'} · Quranic Arabic Corpus</small></details>`;
+}
+document.addEventListener('toggle',async event=>{
+  const panel=event.target;
+  if (!panel.open || !panel.dataset?.studyRef) return;
+  const ref=panel.dataset.studyRef;
+  const content=panel.querySelector('.study-content');
+  if (content.dataset.ready) return;
+  content.dataset.ready='true';
+  content.textContent='Opening word study…';
+  try {
+    const [corpus,glosses]=await Promise.all([loadCorpus(),loadGlosses()]);
+    const words=wordEntries(corpus.words.get(ref),glosses[ref]);
+    content.innerHTML='<h2>Arabic morphology</h2><p>Choose a word to see its parts, lemma and available roots.</p>'+
+      words.map(wordCard).join('')+'<a class="text-link" href="#sources">Word study sources</a>';
+  } catch {
+    content.textContent='Word study could not open. Close this panel and reopen it to retry.';
+    delete content.dataset.ready;
+  }
+},true);
 function setRecent(ref) {
-  if (!ref || (recent?.ref===ref && recent?.mode===state.mode)) return;
+  if (!ref) return;
+  const indicator = $('#reading-position');
+  if (indicator) indicator.textContent = 'Ayah '+ref+' · '+(state.rows.findIndex(row=>row.ref===ref)+1)+' of '+state.rows.length;
+  if (recent?.ref===ref && recent?.mode===state.mode) return;
   recent={ref,mode:state.mode}; write('recent',recent,true);
 }
 function topVerse() {
@@ -251,13 +431,13 @@ function render() {
   clearTimeout(scrollTimer); clearTimeout(searchTimer);
   const serial=++navigationSerial;
   const [raw='', query='']=location.hash.slice(1).split('?');
-  const routes=['home','reader','index','find','study','prophets','topics','timeline','revelation','saved','sources'];
+  const routes=['home','reader','index','find','study','prophets','topics','timeline','revelation','saved','sources','roots','tafsir'];
   const firstView=document.documentElement.dataset.startView==='reader'?'reader':'home';
   const view=routes.includes(raw)?raw:firstView, params=new URLSearchParams(query);
   state.view=view;state.readerReady=false;state.target='';
   const views={home,index:directory,find:finder,saved:savedView,sources:sourceView,reader:()=>reader(params)};
   main.innerHTML=views[view]?views[view]():studyView(view,params);
-  nav(view==='reader'?'index':studyItems.some(i=>i[0]===view)?'study':view);
+  nav(view==='reader'?'index':(['roots','tafsir'].includes(view)||studyItems.some(i=>i[0]===view))?'study':view);
   document.title=(main.querySelector('h1')?.textContent||'Home')+' · Pockett Quran';
   window.scrollTo(0,0);
   main.focus({preventScroll:true});
@@ -272,15 +452,32 @@ function render() {
   }
 }
 function redrawVerses() {
-  const active=document.activeElement;
-  for (const el of document.querySelectorAll('.verse')) el.outerHTML=verse(index.byRef.get(el.dataset.ref));
-  if(active?.isConnected) active.focus({preventScroll:true});
+  const visible = state.view==='reader' ? topVerse() : null;
+  for (const el of document.querySelectorAll('.verse')) {
+    const row = index.byRef.get(el.dataset.ref);
+    const arabic = el.querySelector('.arabic');
+    arabic.classList.toggle('indopak',script==='indopak');
+    arabic.textContent=script==='indopak'?indoPak().verses[row.ref]:row.ar;
+    el.querySelector('.verse-translations').innerHTML=verseTranslations(row);
+  }
+  if(visible && !$('#reader-settings')?.open) document.getElementById('v-'+visible)?.scrollIntoView({block:'start'});
 }
 document.addEventListener('click', e=>{
   const sameAnchor=e.target.closest('a[href^="#"]');
   if(sameAnchor?.hash==='#main'){e.preventDefault();main.focus();return;}
   if(sameAnchor && state.view==='reader') rememberVisible();
   const b=e.target.closest('button');if(!b || !index)return;
+  if (b.dataset.complete) {
+    const ref=b.dataset.complete;
+    const next=new Set(completed);
+    if(next.has(ref)) next.delete(ref); else next.add(ref);
+    if(!write('completed',[...next])) return;
+    completed=next;
+    b.setAttribute('aria-pressed',completed.has(ref));
+    if($('#completion')) $('#completion').textContent=completed.size+' of 6,236 ayat marked read';
+    return;
+  }
+  if (b.dataset.share) {void shareVerse(b.dataset.share);return;}
   if (b.dataset.listen) {listen(b);return;}
   if (b.hasAttribute('data-theme')) {theme=theme==='night'?'paper':'night';write('theme',theme);applyAppearance();return;}
   if (b.dataset.directory) {
@@ -310,13 +507,42 @@ document.addEventListener('click', e=>{
   }
 });
 document.addEventListener('input',e=>{
+  if(e.target.id==='translation-size'){
+    translationSize=Number(e.target.value);write('translation-size',translationSize);applyAppearance();
+    $('#translation-size-value').textContent=translationSize+' px';
+  }
+  if(e.target.id==='root-query') loadCorpus().then(({roots})=>{
+    if (e.target.isConnected) $('#root-results').innerHTML=rootMatches(e.target.value,roots);
+  }).catch(()=>{});
   if(e.target.id==='filter'){state.filter=e.target.value;$('#directory-list').innerHTML=directoryRows(false);}
   if(e.target.id==='find-query'){const q=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>updateSearch(q),120);}
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='layout'){
+    document.documentElement.dataset.layout=e.target.value;
+    write('layout',e.target.value);
+  }
+  if(e.target.id==='reading-script'){
+    script=e.target.value==='indopak' && indoPak()?'indopak':'uthmani';write('script',script);redrawVerses();
+  }
+  if(e.target.id==='compare-translations' || e.target.dataset.edition){
+    if(e.target.id==='compare-translations') {compare=e.target.checked;write('compare-translations',compare);}
+    else if(editionFor(e.target.value)?.language===e.target.dataset.edition.slice(0,2)) {
+      translationIds[e.target.dataset.edition]=e.target.value;write('translation-editions',translationIds);
+    }
+    redrawVerses();
+    $('#edition-settings').innerHTML=editionSettings();
+  }
   if(e.target.id==='language'){language=e.target.value;write('language',language);redrawVerses();}
 });
 document.addEventListener('submit', e=>{
+  if(e.target.id==='tafsir-jump') {
+    e.preventDefault();
+    const ref=parseRef(e.target.elements.reference.value,db.ar);
+    if(ref) navigate('#tafsir?ayah='+ref);
+    else toast('Enter a valid reference, such as 2:38.');
+    return;
+  }
   if(e.target.id!=='jump')return;e.preventDefault();
   const input=$('#ayah'),value=fold(input.value), ref=parseRef(state.mode==='surah'?state.id+':'+value:value,db.ar);
   if(!state.rows.some(r=>r.ref===ref)){toast('Enter an ayah within this '+state.mode+'.');input.focus();return;}
@@ -345,7 +571,25 @@ async function boot(){
     }));
     db={ar:files[0],en:files[1],ur:files[2]};meta=files[3];index=makeIndex(db,meta);related=new Map();
     for(const t of topics)for(const ref of expandReferences(t.refs,db.ar)){if(!related.has(ref))related.set(ref,[]);related.get(ref).push(t);}
+    const pack = await fetch('./study-pack.json').then(response=>response.ok?response.json():null).catch(()=>null);
+    try { studyContent=validateStudyPack(pack,index.byRef); }
+    catch { studyContent=validateStudyPack({version:1,editions:[]},index.byRef); }
+    if (indoPak()) {
+      try {
+        const font = new FontFace('Pocket Quran Indo-Pak', 'url('+INDOPAK_FONT+') format("woff2")');
+        document.fonts.add(await font.load());
+      } catch {
+        studyContent.editions=studyContent.editions.filter(edition=>edition.kind!=='indopak');
+      }
+    }
     restore();render();
+    if (window.Capacitor?.isNativePlatform?.()) {
+      bindAyahLinks(window.Capacitor.Plugins?.App,index.byRef,ref=>{
+        const target=urlFor(ref);
+        if (location.hash!==target) navigate(target);
+        else document.getElementById('v-'+ref)?.scrollIntoView({block:'start'});
+      }).catch(()=>toast('Could not open the shared link.'));
+    }
     if('serviceWorker' in navigator && ['http:','https:'].includes(location.protocol) && !window.Capacitor?.isNativePlatform?.()){
       navigator.serviceWorker.register('./sw.js').catch(()=>{});
     }

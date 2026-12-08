@@ -1,0 +1,21 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "897KNU25PM.com.drusmanbuttar.projectquran"
+        ],
+        "components": [
+          {
+            "/": "/apps/pockett-quran/",
+            "#": "ayah-*"
+          },
+          {
+            "/": "/apps/pockett-quran/surah/*/",
+            "#": "ayah-*"
+          }
+        ]
+      }
+    ]
+  }
+}

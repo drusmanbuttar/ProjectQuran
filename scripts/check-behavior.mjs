@@ -1,3 +1,4 @@
+import * as study from '../dist/study-content.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -5,7 +6,7 @@ import {prophets,topics,tracks} from '../dist/catalog.js';
 import {icon} from '../dist/icons.js';
 import {fold,parseRef,expandReferences,makeIndex,findPassages} from '../dist/library.js';
 
-const data=Object.fromEntries(['arabic','english','urdu','metadata'].map(name=>[name,JSON.parse(fs.readFileSync(new URL('../dist/'+name+'.json',import.meta.url)))]));
+const data=Object.fromEntries(['arabic','english','urdu','metadata','study-pack'].map(name=>[name,JSON.parse(fs.readFileSync(new URL('../dist/'+name+'.json',import.meta.url)))]));
 const db={ar:data.arabic,en:data.english,ur:data.urdu}, index=makeIndex(db,data.metadata);
 assert.equal(index.verses.length,6236);
 assert.equal(index.byJuz[30].at(-1).ref,'114:6');
@@ -21,7 +22,7 @@ const node=selector=>{
   return nodes.get(selector);
 };
 memory.set('pq-last-read','"2:38"');memory.set('pq-saved','["1:1","2:38","999:1"]');memory.set('pq-language','"ur"');memory.set('pq-arabic-size','40');
-const context=vm.createContext({prophets,topics,tracks,icon,fold,parseRef,expandReferences,makeIndex,findPassages,console,URLSearchParams,location:{hash:'#home',protocol:'file:'},navigator:{},window:{addEventListener(){},scrollTo(){}},document:{documentElement:node('html'),querySelector:node,querySelectorAll:()=>[],getElementById:node,addEventListener:(k,f)=>handlers[k]=f},requestAnimationFrame:f=>f(),localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)},setTimeout,clearTimeout,fetch:async path=>({ok:true,json:async()=>data[path.split('/').pop().split('.')[0]]})});
+const context=vm.createContext({...study,prophets,topics,tracks,icon,fold,parseRef,expandReferences,makeIndex,findPassages,console,URLSearchParams,location:{hash:'#home',protocol:'file:'},navigator:{},window:{addEventListener(){},scrollTo(){}},FontFace:class { async load(){return this;} },document:{fonts:{add(){}},documentElement:node('html'),querySelector:node,querySelectorAll:()=>[],getElementById:node,addEventListener:(k,f)=>handlers[k]=f},requestAnimationFrame:f=>f(),localStorage:{getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v)},setTimeout,clearTimeout,fetch:async path=>({ok:true,json:async()=>data[path.split('/').pop().split('.')[0]]})});
 const src=fs.readFileSync(new URL('../dist/app.js',import.meta.url),'utf8').replace(/^import .*?;$/gm,'').replace(/boot\(\);\s*$/,'');
 vm.runInContext(src,context);
 const run=expr=>vm.runInContext(expr,context);
