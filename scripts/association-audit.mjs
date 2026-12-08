@@ -35,8 +35,13 @@ async function apple() {
   const {data}=await request(url,bearer(token));
   const ids=data.filter(x=>x.attributes.identifier===app);
   if(ids.length!==1)throw Error('No unique bundle identifier');
-  const caps=await request('https://api.appstoreconnect.apple.com/v1/bundleIds/'+encodeURIComponent(ids[0].id)+'/bundleIdCapabilities?limit=200',bearer(token));
-  console.log('Registered Associated Domains capability:',caps.data.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS')?'enabled':'absent');
+  try {
+    const caps=await request('https://api.appstoreconnect.apple.com/v1/bundleIds/'+encodeURIComponent(ids[0].id)+'/bundleIdCapabilities',bearer(token));
+    console.log('Registered Associated Domains capability:',caps.data.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS')?'enabled':'absent');
+  } catch {
+    const caps=await request('https://api.appstoreconnect.apple.com/v1/bundleIds?filter%5Bidentifier%5D='+app+'&include=bundleIdCapabilities',bearer(token));
+    console.log('Registered Associated Domains capability:',caps.included?.some(x=>x.attributes.capabilityType==='ASSOCIATED_DOMAINS')?'enabled':'absent');
+  }
   return appleFile(ids[0].attributes.seedId);
 }
 async function android() {
