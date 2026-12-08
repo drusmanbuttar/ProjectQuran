@@ -10,13 +10,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   internal-32:
-    if: github.repository == 'drusmanbuttar/ProjectQuran' && github.event.before == 'db41f4942094c95c6054df4e7e8e60013d5ebbf3' && github.run_attempt == 1
+    if: github.repository == 'drusmanbuttar/ProjectQuran' && github.event.before == 'ea6236cf4fb7c8bfa8f37ceaf7d5bc4ee5bcfd5a' && github.run_attempt == 1
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: db41f4942094c95c6054df4e7e8e60013d5ebbf3
+          ref: ea6236cf4fb7c8bfa8f37ceaf7d5bc4ee5bcfd5a
           fetch-depth: 8
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -38,7 +38,7 @@ jobs:
           KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
         run: |
           set -euo pipefail
-          sed -i '' 's/=30&/=32&/g;s/build 30:/build 32:/g' scripts/testflight-readiness.mjs
+          sed -i '' 's/=30/=32/g;s/build 30:/build 32:/g' scripts/testflight-readiness.mjs
           node scripts/testflight-readiness.mjs | tee "$RUNNER_TEMP/before"
           grep -Fx 'iOS 2.0.0 build 32: absent' "$RUNNER_TEMP/before"
       - name: Verify local Apple distribution export before sending this archive to internal TestFlight
@@ -84,7 +84,7 @@ jobs:
           exit 1
   play-access:
     runs-on: ubuntu-latest
-    if: github.event.before == 'db41f4942094c95c6054df4e7e8e60013d5ebbf3'
+    if: github.event.before == 'ea6236cf4fb7c8bfa8f37ceaf7d5bc4ee5bcfd5a'
     steps:
       - env:
           SERVICE: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
