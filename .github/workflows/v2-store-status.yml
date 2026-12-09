@@ -1,0 +1,32 @@
+name: Check Pocket Quran iOS store version
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/v2-store-status.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read version and selected build numbers
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          set -eu
+          sed '/^try {$/,$d' scripts/testflight-readiness.mjs > "$RUNNER_TEMP/store.mjs"
+          cat >> "$RUNNER_TEMP/store.mjs" <<'JS'
+          const app = await get('apps/'+appleID+'?fields[apps]=bundleId');
+          if (app.data.attributes.bundleId !== bundle) throw Error('Unexpected app');
+          const versions = await get('apps/'+appleID+'/appStoreVersions?filter[platform]=IOS&limit=6&include=build');
+          for(const version of versions.data){
+            const build = versions.included?.find(b=>b.type==='builds' && b.id===version.relationships.build.data?.id);
+            console.log('Store version',version.attributes.versionString,version.attributes.appStoreState,'build',build?.attributes.version??'unselected');
+          }
+          JS
+          node "$RUNNER_TEMP/store.mjs"
