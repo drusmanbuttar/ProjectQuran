@@ -1,0 +1,22 @@
+name: Stage Pocket Quran 2.0.1 build 36 for review
+on:
+  push:
+    branches: ['feature/pocket-quran-v2']
+    paths: ['.github/workflows/v2-stage-36.yml']
+permissions:
+  contents: read
+jobs:
+  stage:
+    if: github.event.before == '3ebf298607069fa7127710e41a1cac78dc22aba9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Attach the processed build to the editable version
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: node scripts/stage-ios-36.mjs
