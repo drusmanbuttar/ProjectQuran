@@ -91,7 +91,7 @@ jobs:
           "$tools" dump badging android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/labels"
           grep -Fx "application-label:'Pocket Quran : Read and Listen'" "$RUNNER_TEMP/labels"
           grep -F "name='com.drusmanbuttar.projectquran'" "$RUNNER_TEMP/labels"
-          grep -F "versionCode='220005' versionName='2.0.0'" "$RUNNER_TEMP/labels"
+          grep -F "versionCode='220006' versionName='2.0.0'" "$RUNNER_TEMP/labels"
           aab=android/app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify "$aab" | grep -F 'jar verified.'
           python3 scripts/verify-store-package.py "$aab"

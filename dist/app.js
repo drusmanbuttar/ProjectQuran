@@ -63,11 +63,12 @@ function restore() {
   if (!['ar','ur','en','both'].includes(language)) language = 'both';
   arabicSize = Number(read('arabic-size',34));
   if (!Number.isFinite(arabicSize) || arabicSize < 28 || arabicSize > 52) arabicSize = 34;
-  script = read('script','uthmani')==='indopak' && indoPak() ? 'indopak' : 'uthmani';
+  script = read('script','indopak')==='indopak' && indoPak() ? 'indopak' : 'uthmani';
   translationSize = Number(read('translation-size',17));
   if (!Number.isInteger(translationSize) || translationSize<14 || translationSize>34) translationSize=17;
   const editions = read('translation-editions',{});
-  translationIds = editions && typeof editions==='object' && !Array.isArray(editions) ? editions : {};
+  const savedEditions = editions && typeof editions==='object' && !Array.isArray(editions) ? editions : {};
+  translationIds = {en:'english-rwwad', ur:'urdu-luqman', ...savedEditions};
   compare = read('compare-translations',false)===true;
   const stored = read('saved',[]);
   saved = new Set(Array.isArray(stored) ? stored.map(r => parseRef(r,db.ar)).filter(Boolean) : []);
@@ -236,7 +237,8 @@ function verseTranslations(row) {
     `<div class="translation ${lang==='ur'?'urdu':''}"><small>${esc(edition.name)}</small><p lang="${lang}" dir="${lang==='ur'?'rtl':'ltr'}" translate="no">${esc(edition.field?row[edition.field]:edition.verses[row.ref])}</p>${editionNotes(edition,row.ref)}</div>`).join('')}</div>`).join('');
 }
 function tafsirsFor(ref) {
-  return studyContent.editions.filter(e=>e.kind==='tafsir' && e.verses[ref]);
+  const editions = studyContent.editions.filter(e=>e.kind==='tafsir' && e.verses[ref]);
+  return editions.sort((a,b)=>Number(b.id==='arabic-moyassar')-Number(a.id==='arabic-moyassar'));
 }
 function tafsirLibrary(params) {
   const ref=parseRef(params.get('ayah') || '',db.ar) || position().ref;
