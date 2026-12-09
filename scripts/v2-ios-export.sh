@@ -61,7 +61,7 @@ ids=json.load(open('signing-review/apple-app-site-association'))['applinks']['de
 assert ent['application-identifier'] in ids
 assert 'applinks:usmanbuttar.com' in ent['com.apple.developer.associated-domains']
 assert not ent.get('get-task-allow',False)
-assert info['CFBundleShortVersionString']=='2.0.0' and str(info['CFBundleVersion'])=='35'
+assert info['CFBundleShortVersionString']=='2.0.1' and str(info['CFBundleVersion'])=='36'
 print('Verified signed application identifier, associated domain, production entitlement and build.')
 PY
 "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-cbc -in "${ipa[0]}" -outform DER -out "$RUNNER_TEMP/PocketQuran.ipa.enc" signing-review/build-recipient.pem

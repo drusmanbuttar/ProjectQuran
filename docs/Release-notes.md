@@ -2,7 +2,7 @@
 
 Version 2.0 · Advanced Quran Study Edition
 
-Candidate notes for iOS 35, Android 220006 and the staged web reader · 9 December 2026
+Candidate notes for iOS 2.0.1 build 36, Android 220006 and the staged web reader · 9 December 2026
 
 Open Study and choose Quran Knowledge Graph. Explore the six ethics concepts or select a theme, prophet or event. Links between study entries show shared Ayat. These are editorial connections.
 

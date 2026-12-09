@@ -111,3 +111,21 @@ jobs:
           path: ${{ runner.temp }}/PocketQuran.ipa.enc
           retention-days: 3
           if-no-files-found: error
+      - name: Upload verified version 2.0.1 build 36 to App Store Connect
+        if: github.event.before == '97cee8d1ba9da9cc5316772402c5fea9dde2b842'
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY_DATA: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/upload-private-keys"
+          export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/upload-private-keys"
+          key="$API_PRIVATE_KEYS_DIR/AuthKey_$API_KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_DATA" > "$key"
+          unset KEY_DATA
+          ipa=("$RUNNER_TEMP"/export-*/*.ipa)
+          test "${#ipa[@]}" = 1
+          xcrun altool --upload-app --file "${ipa[0]}" --type ios --apiKey "$API_KEY_ID" --apiIssuer "$API_ISSUER_ID"
