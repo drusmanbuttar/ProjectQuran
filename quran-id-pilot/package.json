@@ -1,0 +1,12 @@
+{
+  "name": "quran-id-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "openid-client": "6.9.1"
+  }
+}
