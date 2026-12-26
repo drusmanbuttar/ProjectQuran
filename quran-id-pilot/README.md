@@ -5,9 +5,9 @@ This standalone Node 24 server runs on a trusted single-user workstation. It is 
 ## Run locally
 
 1. In this directory run `npm ci --ignore-scripts` and `npm test`. The tests use a simulated identity provider and synthetic data.
-2. Confirm the exact pre-live callback `http://127.0.0.1:43171/callback` in the correct server app. Keep all existing registrations intact. If loopback is unavailable, migrate the pilot to a secured HTTPS test host before proceeding.
-3. Inject `POCKET_PRELIVE_ID` and `POCKET_PRELIVE_SECRET` through the local secret manager, set `POCKET_PILOT=prelive` and run `npm start`. Never paste values into source, terminal commands, logs or chat.
-4. Open `http://127.0.0.1:43171/` in a private browser on the same machine with a test account. Check consent refusal, empty results and known test data. Confirm revoked access and close the private window. Stop the process and remove the temporary callback when finished.
+2. Run one pilot at a time. Both apps use the existing pre-live callback `http://localhost:3000/callback`. Keep all existing registrations intact. If loopback is unavailable, migrate the pilot to a secured HTTPS test host before proceeding.
+3. On a trusted Mac run `bash start-local.sh` for hidden prompts. Alternatively, inject `POCKET_PRELIVE_ID` and `POCKET_PRELIVE_SECRET` through the local secret manager, set `POCKET_PILOT=prelive` and run `npm start`. Never paste values into source, terminal commands, logs or chat.
+4. Open `http://localhost:3000/` in a private browser on the same machine with a test account. Check consent refusal, empty results and known test data. Confirm revoked access and close the private window. Stop the process before testing the other app. Leave the existing console callback unchanged.
 
 ## Before any mobile release
 

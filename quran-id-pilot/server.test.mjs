@@ -9,7 +9,7 @@ import { port, pocket } from "./settings.mjs";
 test("requires explicit pre-live configuration", async () =>
   assert.rejects(configure({})));
 test("one-shot read-only flow", async (t) => {
-  const origin = "http://127.0.0.1:" + port;
+  const origin = "http://localhost:" + port;
   const issuer = "https://mock.invalid";
   const config = new oidc.Configuration(
     {
@@ -108,6 +108,7 @@ test("one-shot read-only flow", async (t) => {
     const r = await start();
     assert.equal(r.status, 303);
     const q = new URL(r.headers.get("location")).searchParams;
+    assert.equal(q.get("redirect_uri"), "http://localhost:3000/callback");
     nonce = q.get("nonce");
     challenge = q.get("code_challenge");
     assert.equal(

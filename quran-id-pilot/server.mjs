@@ -111,7 +111,7 @@ async function snapshot(config, token, request) {
 
 // Single process, loopback only. No access or refresh token is retained between requests.
 export function pilot(config, request = fetch) {
-  const origin = "http://127.0.0.1:" + port;
+  const origin = "http://localhost:" + port;
   const redirect = origin + "/callback";
   const pending = new Map();
   const cookieName = prefix + "_pilot";
@@ -254,7 +254,7 @@ if (
       console.error("Pilot unavailable");
       process.exitCode = 1;
     });
-    server.listen(port, "127.0.0.1");
+    server.listen(port, "127.0.0.1", () => console.log(app + " ready at http://localhost:3000/"));
   } catch {
     console.error("Pilot disabled or pre-live configuration unavailable");
     process.exitCode = 1;

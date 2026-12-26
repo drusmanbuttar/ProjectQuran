@@ -1,4 +1,4 @@
 export const app = "Pocket Quran",
   prefix = "POCKET",
-  port = 43171,
+  port = 3000,
   pocket = true;
