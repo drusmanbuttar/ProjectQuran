@@ -1,0 +1,124 @@
+name: Quran ID pre-live account
+on:
+  push:
+    branches: ['feature/quran-id-readonly-pilot']
+    paths: ['.github/workflows/quran-id-account.yml']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  account:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: quran-id-pilot
+      - name: Install locked pilot dependencies
+        working-directory: quran-id-pilot
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Verify consent and limited read access
+        working-directory: quran-id-pilot
+        env:
+          POCKET_PILOT: prelive
+          POCKET_PRELIVE_ID: ${{ secrets.POCKET_PRELIVE_ID }}
+          POCKET_PRELIVE_SECRET: ${{ secrets.POCKET_PRELIVE_SECRET }}
+        run: |
+          node --input-type=module <<'JS'
+          import {configure} from './server.mjs'
+          import {prefix,pocket} from './settings.mjs'
+          import * as oidc from 'openid-client'
+          import {generateKeyPair,exportJWK,compactDecrypt} from 'jose'
+          import {createHash} from 'node:crypto'
+          import {setTimeout as pause} from 'node:timers/promises'
+          
+          const origin='https://quran-id-check-a6ccb3086d.vercel.app'
+          const app=pocket?'pocket':'fahm'
+          const redirect=origin+'/'+app+'.html'
+          const scope='openid bookmark.read'+(pocket?' collection.read reading_session.read':'')
+          const proof=oidc.randomState()
+          const tag=createHash('sha256').update(proof).digest('hex')
+          let stage='configuration', registered=false, success=false
+          const step=s=>{ stage=s; console.log('Stage: '+s) }
+          async function relay(op,data={},jwt) {
+            const headers={'content-type':'application/json'}
+            if(jwt) headers.authorization='Bearer '+jwt
+            const r=await fetch(origin+'/api/test',{method:'POST',redirect:'error',headers,signal:AbortSignal.timeout(12000),
+              body:JSON.stringify({app,op,...data})})
+            if(!r.ok) throw Error()
+            return r.json()
+          }
+          async function test(){
+            const config=await configure(process.env)
+            const id=process.env[prefix+'_PRELIVE_ID']
+            const state=oidc.randomState(), nonce=oidc.randomNonce(), verifier=oidc.randomPKCECodeVerifier()
+            const challenge=await oidc.calculatePKCECodeChallenge(verifier)
+            const auth=oidc.buildAuthorizationUrl(config,{scope,redirect_uri:redirect,response_mode:'fragment',
+              nonce:oidc.randomNonce(),state:oidc.randomState(),code_challenge:await oidc.calculatePKCECodeChallenge(oidc.randomPKCECodeVerifier()),code_challenge_method:'S256'})
+            if(auth.origin!=='https://prelive-oauth2.quran.com') throw Error()
+            step('pre-live redirect')
+            const probe=await fetch(auth,{redirect:'manual',signal:AbortSignal.timeout(15000)})
+            const target=new URL(probe.headers.get('location'))
+            if(target.protocol!=='https:' || !target.hostname.startsWith('prelive') ||
+               !target.searchParams.has('login_challenge') || target.searchParams.has('error')) throw Error()
+            step('job identity')
+            const {publicKey,privateKey}=await generateKeyPair('RSA-OAEP-256',{modulusLength:3072})
+            const key=await exportJWK(publicKey)
+            const u=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+            u.searchParams.set('audience',origin)
+            const jwt=(await (await fetch(u,{headers:{authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},
+              redirect:'error',signal:AbortSignal.timeout(12000)})).json()).value
+            if(!jwt) throw Error()
+            step('registration')
+            await relay('register',{tag,info:{id,nonce,state,challenge,key}},jwt)
+            registered=true
+            step('awaiting consent')
+            const until=Date.now()+870000
+            let packet,errors=0
+            while(Date.now()<until) {
+              await pause(5000)
+              try {
+                packet=(await relay('poll',{proof})).packet
+                if(packet) break
+                errors=0
+              } catch { if(++errors>=3) throw Error() }
+            }
+            if(!packet) throw Error()
+            step('return validation')
+            const {plaintext}=await compactDecrypt(packet,privateKey,{keyManagementAlgorithms:['RSA-OAEP-256'],contentEncryptionAlgorithms:['A256GCM']})
+            const url=new URL(redirect)
+            url.search=new TextDecoder().decode(plaintext)
+            if(url.searchParams.getAll('state').length!==1 || url.searchParams.get('state')!==state ||
+               url.searchParams.getAll('code').length!==1 || url.searchParams.has('error')) throw Error()
+            step('authorization exchange')
+            const tokens=await oidc.authorizationCodeGrant(config,url,{expectedState:state,expectedNonce:nonce,pkceCodeVerifier:verifier,idTokenExpected:true})
+            try {
+              step('scope check')
+              if(!tokens.claims()?.sub || tokens.refresh_token || (tokens.scope &&
+                 tokens.scope.split(' ').sort().join(' ')!==scope.split(' ').sort().join(' '))) throw Error()
+              const paths=['bookmarks?type=ayah&mushafId=1&first=1']
+              if(pocket) paths.push('collections?first=1','reading-sessions?first=1')
+              for(const path of paths){
+                const name=path.split('?')[0]
+                step(name)
+                const res=await fetch('https://apis-prelive.quran.foundation/auth/v1/'+path,{
+                  redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),
+                  headers:{'x-auth-token':tokens.access_token,'x-client-id':id}})
+                if(!res.ok) throw Error()
+                const body=await res.json()
+                if(body.success!==true || !Array.isArray(body.data)) throw Error()
+                console.log('Verified '+name)
+              }
+            } finally {
+              const revoked=await Promise.allSettled([tokens.refresh_token,tokens.access_token].filter(Boolean).map(t=>oidc.tokenRevocation(config,t)))
+              if(revoked.some(r=>r.status!=='fulfilled')){step('revocation failed');throw Error()}
+              console.log('Revocation accepted')
+            }
+            success=true
+          }
+          try { await test() } catch {console.error('Stopped at '+stage);process.exitCode=1}
+          finally {
+            if(registered) try {await relay('finish',{proof,done:success})} catch {console.error('Test window cleanup pending expiry');process.exitCode=1}
+          }
+          JS
