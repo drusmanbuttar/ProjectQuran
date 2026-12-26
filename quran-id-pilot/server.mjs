@@ -11,20 +11,7 @@ const scopes = pocket
 const purpose = pocket
   ? "bookmarked ayahs, collection names and last reading location"
   : "bookmarked ayahs for language study";
-const escape = (s) =>
-  String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
-const verse = (chapter, ayah) =>
-  Number.isInteger(chapter) &&
-  chapter > 0 &&
-  chapter <= 114 &&
-  Number.isInteger(ayah) &&
-  ayah > 0 &&
-  ayah <= 286
-    ? chapter + ":" + ayah
-    : null;
+import { render, panel, styles } from "./view.mjs";
 
 export async function configure(env) {
   const id = env[prefix + "_PRELIVE_ID"];
@@ -72,41 +59,10 @@ async function snapshot(config, token, request) {
     return data.slice(0, 20);
   }
   const bookmarks = await read("bookmarks?type=ayah&mushafId=1&first=20");
-  const rows = [
-    [
-      "Bookmarked ayahs",
-      bookmarks
-        .filter((b) => b.type === "ayah")
-        .map((b) => verse(b.key, b.verseNumber)),
-    ],
-  ];
-  if (pocket) {
-    const collections = await read("collections");
-    const recent = await read("reading-sessions?first=1");
-    rows.push(
-      [
-        "Collections",
-        collections.map(
-          (c) => typeof c.name === "string" && c.name.slice(0, 120),
-        ),
-      ],
-      [
-        "Last reading location",
-        recent.map((r) => verse(r.chapterNumber, r.verseNumber)),
-      ],
-    );
-  }
-  return rows
-    .map(
-      ([label, values]) =>
-        "<h2>" +
-        label +
-        "</h2><p>" +
-        (values.filter(Boolean).map(escape).join(" · ") ||
-          "No entries to display") +
-        "</p>",
-    )
-    .join("");
+  if (!pocket) return render({ bookmarks });
+  const collections = await read("collections?first=20");
+  const recent = await read("reading-sessions?first=1");
+  return render({ bookmarks, collections, recent });
 }
 
 // Single process, loopback only. No access or refresh token is retained between requests.
@@ -115,24 +71,19 @@ export function pilot(config, request = fetch) {
   const redirect = origin + "/callback";
   const pending = new Map();
   const cookieName = prefix + "_pilot";
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
+    const styleNonce = oidc.randomNonce();
     res.setHeader("Cache-Control", "no-store");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      `default-src 'none'; style-src 'nonce-${styleNonce}'; frame-ancestors 'none'; base-uri 'none'`,
     );
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const page = (status, body) => {
       res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
       res.end(
-        '<!doctype html><html lang="en"><title>' +
-          app +
-          " | Quran ID test</title><main><h1>" +
-          app +
-          "</h1><p>Pre-live test · No changes to your account</p>" +
-          body +
-          "</main></html>",
+        `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${app} | Quran ID test</title><style nonce="${styleNonce}">${styles}</style><body>${panel(body)}</body></html>`,
       );
     };
     const jump = (url) => {
@@ -154,8 +105,10 @@ export function pilot(config, request = fetch) {
       if (req.headers.host !== new URL(origin).host) return fail();
       const url = new URL(req.url, origin);
       if (url.origin !== origin) return fail();
-      for (const [id, entry] of pending)
-        if (entry.until <= Date.now()) pending.delete(id);
+      if (!["/", "/start", "/callback", "/preview"].includes(url.pathname)) {
+        res.writeHead(404);
+        return res.end();
+      }
       const key = req.headers.cookie
         ?.split(/; */)
         .find((s) => s.startsWith(cookieName + "="))
@@ -201,7 +154,10 @@ export function pilot(config, request = fetch) {
         return jump(auth.href);
       }
       const entry = pending.get(key);
-      if (!entry || req.method !== "GET") return fail();
+      if (!entry || entry.until <= Date.now() || req.method !== "GET")
+        return fail();
+      if (url.pathname !== (entry.result ? "/preview" : "/callback"))
+        return fail();
       pending.delete(key);
       cookie("", 0);
       if (url.pathname === "/preview" && entry.result)
@@ -243,6 +199,16 @@ export function pilot(config, request = fetch) {
       fail();
     }
   });
+  const purge = setInterval(() => {
+    for (const [id, entry] of pending)
+      if (entry.until <= Date.now()) pending.delete(id);
+  }, 1000);
+  purge.unref();
+  server.once("close", () => {
+    clearInterval(purge);
+    pending.clear();
+  });
+  return server;
 }
 if (
   process.argv[1] &&
@@ -254,7 +220,9 @@ if (
       console.error("Pilot unavailable");
       process.exitCode = 1;
     });
-    server.listen(port, "127.0.0.1", () => console.log(app + " ready at http://localhost:3000/"));
+    server.listen(port, "127.0.0.1", () =>
+      console.log(app + " ready at http://localhost:3000/"),
+    );
   } catch {
     console.error("Pilot disabled or pre-live configuration unavailable");
     process.exitCode = 1;

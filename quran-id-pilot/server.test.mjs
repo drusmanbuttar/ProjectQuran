@@ -76,6 +76,9 @@ test("one-shot read-only flow", async (t) => {
     assert.equal(opts.headers["x-auth-token"], "fake-access");
     assert.equal(new URL(url).origin, "https://apis-prelive.quran.foundation");
     calls.push(new URL(url).pathname);
+    const q = new URL(url).searchParams;
+    assert.equal(q.get("first"), url.includes("reading-sessions") ? "1" : "20");
+    if (url.includes("bookmarks")) assert.equal(q.get("mushafId"), "1");
     if (block) return new Response("private error", { status: 403 });
     return Response.json({
       success: true,
@@ -120,6 +123,19 @@ test("one-shot read-only flow", async (t) => {
     assert.equal(q.get("code_challenge_method"), "S256");
     return ["/callback?code=fake&state=" + q.get("state"), cookie(r)];
   }
+  const foreign = await fetch(origin + "/start", {
+    method: "POST",
+    headers: { origin: "https://other.invalid" },
+    body: "consent=yes",
+    redirect: "manual",
+  });
+  assert.equal(foreign.status, 400);
+  const [cancel, key2] = await login();
+  assert.equal(
+    (await get(cancel.replace("code=fake", "error=access_denied"), key2))
+      .status,
+    400,
+  );
   let [path, key] = await login();
   assert.equal((await get(path + "bad", key)).status, 400);
   assert.equal((await get(path, key)).status, 400);
@@ -128,10 +144,16 @@ test("one-shot read-only flow", async (t) => {
   wrongNonce = false;
   assert.equal(calls.length, 0);
   const args = await login();
+  assert.equal((await get("/favicon.ico", args[1])).status, 404);
+  assert.equal((await get("/preview", args[1])).status, 400);
   const success = await get(...args);
   assert.equal(success.status, 303);
   assert.equal(success.headers.get("location"), "/preview");
   assert.equal((await get(...args)).status, 400);
+  assert.equal(
+    (await get("/apple-touch-icon.png", cookie(success))).status,
+    404,
+  );
   const view = await get("/preview", cookie(success));
   assert.equal(view.headers.get("cache-control"), "no-store");
   const html = await view.text();
@@ -158,4 +180,57 @@ test("one-shot read-only flow", async (t) => {
   assert.equal(denied.status, 400);
   assert.doesNotMatch(await denied.text(), /private error|fake-access/);
   assert.equal(revokes, 2);
+});
+import { render, verse } from "./view.mjs";
+
+test("checks all chapter boundaries and the numbered verse total", () => {
+  let count = 0;
+  for (let s = 1; s <= 114; s++) {
+    assert.equal(verse(s, 0), null);
+    for (let v = 1; v <= 286; v++) if (verse(s, v)) count++;
+  }
+  assert.equal(count, 6236);
+  for (const pair of [
+    [115, 1],
+    [1, 8],
+    [2, 287],
+    [114, 7],
+    ["1", 1],
+    [0, 1],
+    [1, 1.5],
+  ])
+    assert.equal(verse(...pair), null);
+  assert.equal(verse(2, 286), "2:286");
+});
+test("deduplicates and filters out invalid or incompatible entries", () => {
+  const b = { type: "ayah", key: 1, verseNumber: 1 };
+  const html = render({
+    bookmarks: [
+      b,
+      b,
+      { ...b, type: "page" },
+      { ...b, verseNumber: 8 },
+      { ...b, key: 2, group: "unknown" },
+      null,
+    ],
+  });
+  assert.equal(html.match(/class="card"/g)?.length, 1);
+  assert.doesNotMatch(html, /1:8|2:1/);
+  assert.match(
+    html,
+    pocket
+      ? /lang="ar"|local Arabic file is unavailable/
+      : /Practice translation/,
+  );
+  assert.match(render({ bookmarks: [] }), /No compatible/);
+});
+test("no data written or leaked into external links or forms", () => {
+  const html = render({
+    bookmarks: [{ type: "ayah", key: 2, verseNumber: 255 }],
+    collections: [{ name: "<img src=x onerror=alert(1)>" }],
+    recent: [{ chapterNumber: 114, verseNumber: 6 }],
+  });
+  assert.doesNotMatch(html, /<img|<form|href=|<script|https?:/i);
+  if (pocket) assert.match(html, /114:6/);
+  else assert.doesNotMatch(html, /114:6|onerror|collection/i);
 });
