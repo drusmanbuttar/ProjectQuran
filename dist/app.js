@@ -1,6 +1,7 @@
 import {prophets, topics, tracks} from './catalog.js';
 import {icon} from './icons.js';
 import {fold, parseRef, expandReferences, makeIndex, findPassages} from './library.js';
+import {ROWWAD, JUNAGARHI, PICKTHALL, verifyEdition} from './quranenc.js';
 
 const $ = selector => document.querySelector(selector);
 const main = $('#main');
@@ -12,6 +13,7 @@ const studyItems = [
 ];
 const state = {view:'', rows:[], mode:'surah', id:1, readerReady:false, directory:'surah', filter:'', query:'', hits:null, limit:24};
 let db, meta, index, related, scrollTimer, searchTimer, theme, language, arabicSize, saved, readingPin, recent;
+let englishEdition='pickthall';
 let navigationSerial = 0;
 function read(key, fallback) {
   try {return JSON.parse(localStorage.getItem('pq-'+key)) ?? fallback;} catch {return fallback;}
@@ -28,6 +30,8 @@ function restore() {
   theme = read('theme','paper') === 'night' ? 'night' : 'paper';
   language = read('language','both');
   if (!['ar','ur','en','both'].includes(language)) language = 'both';
+  englishEdition=read('english-edition','pickthall');
+  if (!['pickthall','rowwad','compare'].includes(englishEdition)||(!db.rowwad&&englishEdition!=='pickthall')) englishEdition='pickthall';
   arabicSize = Number(read('arabic-size',34));
   if (!Number.isFinite(arabicSize) || arabicSize < 28 || arabicSize > 52) arabicSize = 34;
   const stored = read('saved',[]);
@@ -98,7 +102,7 @@ function directory() {
 }
 function empty(heading, description) {return `<div class="empty"><h2>${esc(heading)}</h2><p>${esc(description)}</p></div>`;}
 function finder() {
-  return title('Find a passage','Search the Arabic text, English and Urdu translations, or enter an ayah reference.')+
+  return title('Find a passage','Search Arabic and the bundled English and Urdu translations, or enter an ayah reference.')+
     `<label class="search-box">${icon('find')}<input type="search" dir="auto" id="find-query" aria-label="Find a passage" placeholder="Word, phrase or 2:38" value="${esc(state.query)}"></label><div id="matches">${matches()}</div>`;
 }
 function matches() {
@@ -107,8 +111,13 @@ function matches() {
   if (!chapters.length && !verses.length) return empty('No matches','Try another spelling, a shorter phrase or a reference such as 2:38.');
   const q = fold(state.query);
   const results=verses.slice(0,state.limit).map(row=>{
-    const lang=['ar','en','ur'].find(key=>fold(row[key]).includes(q)) || (language==='ur'?'ur':language==='ar'?'ar':'en');
-    return `<a class="match" href="${urlFor(row.ref)}"><strong>${esc(meta.chapters[row.s-1].transliteration)} · ${row.ref}</strong><p lang="${lang}" dir="${lang==='en'?'ltr':'rtl'}">${esc(row[lang])}</p></a>`;
+    const key=['ar','en','ur','rowwad'].find(k=>typeof row[k]==='string'&&fold(row[k]).includes(q)) || (language==='ur'?'ur':language==='ar'?'ar':englishEdition==='rowwad'&&row.rowwad?'rowwad':'en');
+    const lang=key==='rowwad'?'en':key;
+    let source='';
+    if(key==='rowwad') source=editionCredit(ROWWAD);
+    if(key==='ur') source=editionCredit(JUNAGARHI);
+    if(key==='en') source=editionCredit(PICKTHALL);
+    return `<a class="match" href="${urlFor(row.ref)}${key==='rowwad'?'&edition=rowwad':key==='ur'?'&edition=urdu':key==='en'?'&edition=pickthall':''}"><strong>${esc(meta.chapters[row.s-1].transliteration)} · ${row.ref}</strong>${source}<p lang="${lang}" dir="${lang==='en'?'ltr':'rtl'}">${esc(row[key])}</p></a>`;
   }).join('');
   return `<p class="result-count" role="status">${chapters.length} surahs · ${verses.length} matching ayat</p>${chapters.map(chapterRow).join('')}${results}${verses.length>state.limit?'<button class="outline" data-more>Show more ayat</button>':''}`;
 }
@@ -116,7 +125,8 @@ function updateSearch(q) {
   state.query=q;state.limit=24;state.hits=findPassages(q,db,index,meta);$('#matches').innerHTML=matches();
 }
 function readingSettings() {
-  return `<div class="settings"><label>Translation<select id="language">${[['both','English + Urdu'],['ar','Arabic only'],['en','English · Pickthall'],['ur','Urdu · Junagarhi']].map(([id,text])=>`<option value="${id}" ${language===id?'selected':''}>${text}</option>`).join('')}</select></label>
+  return `<div class="settings"><label>Translation<select id="language">${[['both','English + Urdu'],['ar','Arabic only'],['en','English only'],['ur','Urdu · Junagarhi']].map(([id,text])=>`<option value="${id}" ${language===id?'selected':''}>${text}</option>`).join('')}</select></label>
+    ${db.rowwad?`<label>English edition<select id="english-edition">${[['pickthall','Pickthall (1930)'],['rowwad','Rowwad · v1.0.22'],['compare','Compare both English editions']].map(([id,text])=>`<option value="${id}" ${englishEdition===id?'selected':''}>${text}</option>`).join('')}</select></label>`:'<p class="edition-unavailable">Additional English edition unavailable; existing translations remain accessible.</p>'}
     <div><span class="field-label">Arabic text size</span><div class="zoom"><button data-size="-2" aria-label="Decrease Arabic size" ${arabicSize<=28?'disabled':''}>A−</button><output>${arabicSize} px</output><button data-size="2" aria-label="Increase Arabic size" ${arabicSize>=52?'disabled':''}>A+</button></div></div></div>`;
 }
 let recitation;
@@ -154,6 +164,20 @@ function listen(button) {
     if (recitation?.audio === audio && !audio.error) toast('Tap play in the audio controls to listen.');
   });
 }
+function editionCredit(edition) {
+  return `<small class="edition-credit">${esc(edition.title)}${edition.version?' · v'+esc(edition.version):''}${edition.source?' · Source: '+esc(edition.source):''}</small>`;
+}
+function translationBlock(edition,text,footnotes) {
+  const dir=edition.direction,lang=edition.language;
+  // The stored string is untouched. QuranEnc SQLite files encode some line breaks
+  // as the two characters backslash+n; interpret ONLY those for visual layout.
+  const formattedNotes=typeof footnotes==='string'?footnotes.replace(/\\n/g,'\n'):'';
+  return `<section class="translation ${lang==='ur'?'urdu':''}" data-edition="${edition.key}">${editionCredit(edition)}<p lang="${lang}" dir="${dir}">${esc(text)}</p>${formattedNotes?`<details class="edition-notes"><summary>Footnotes · ${esc(edition.source)}</summary><p lang="${lang}" dir="${dir}">${esc(formattedNotes)}</p></details>`:''}</section>`;
+}
+function englishBlocks(row) {
+  return (englishEdition!=='rowwad'?translationBlock(PICKTHALL,row.en):'')+
+    (db.rowwad&&englishEdition!=='pickthall'?translationBlock(ROWWAD,row.rowwad,row.rowwadFootnotes):'');
+}
 function verse(row) {
   const {ref}=row, isSaved=saved.has(ref), isPin=readingPin===ref;
   const chips=related.get(ref)||[];
@@ -163,11 +187,15 @@ function verse(row) {
     <button class="icon-button" data-pin="${ref}" aria-pressed="${isPin}" aria-label="Set reading pin at ${ref}" title="Pin reading place">${icon('pin')}</button>
     <button class="icon-button" data-save="${ref}" aria-pressed="${isSaved}" aria-label="${isSaved?'Remove saved':'Save'} ayah ${ref}" title="${isSaved?'Remove saved ayah':'Save ayah'}">${icon('saved')}</button></div></div>
     <p class="arabic" lang="ar" dir="rtl">${esc(row.ar)}</p>
-    ${language==='both'||language==='en'?`<div class="translation"><small>English · Pickthall</small><p lang="en">${esc(row.en)}</p></div>`:''}
-    ${language==='both'||language==='ur'?`<div class="translation urdu"><small>Urdu · Junagarhi</small><p lang="ur" dir="rtl">${esc(row.ur)}</p></div>`:''}
+    ${language==='both'||language==='en'?englishBlocks(row):''}
+    ${language==='both'||language==='ur'?translationBlock(JUNAGARHI,row.ur,row.urFootnotes):''}
     ${chips.length?`<div class="chips">${chips.map(t=>`<a href="#topics?item=${t.id}">${esc(t.name)}</a>`).join('')}</div>`:''}</article>`;
 }
 function reader(params) {
+  const requestedEdition=params.get('edition');
+  if(requestedEdition==='rowwad'&&db.rowwad){englishEdition='rowwad';if(!['en','both'].includes(language))language='en';}
+  if(requestedEdition==='pickthall'){englishEdition='pickthall';if(!['en','both'].includes(language))language='en';}
+  if(requestedEdition==='urdu'&&!['ur','both'].includes(language))language='ur';
   const requested = parseRef(params.get('ayah')||'',db.ar);
   const mode = params.has('juz')?'juz':'surah';
   const group = mode==='juz'?index.byJuz:index.bySurah;
@@ -225,7 +253,8 @@ function sourceView() {
   const links=[
     ['Arabic Quran','QPC Hafs from the King Fahd Glorious Quran Printing Complex. Every numbered ayah is checked character for character against the Quran.com word records.','Edition and source','QPC-NOTICE.txt'],
     ['English interpretation','Marmaduke Pickthall, The Meaning of the Glorious Koran (1930). Translations present the meanings of the Arabic text.','Dataset provenance','sources.json'],
-    ['Urdu interpretation','Muhammad Junagarhi, distributed by QuranEnc.com, version 1.1.3.','QuranEnc edition','https://quranenc.com/en/browse/urdu_junagarhi'],
+    ['Urdu interpretation','Muhammad Ibrahim Junagarhi, developed under the supervision of Rowwad Translation Center. Version 1.1.3, Source: QuranEnc.com. Original footnotes are available inline.','QuranEnc edition','https://quranenc.com/en/browse/urdu_junagarhi'],
+    ...(db.rowwad?[['English interpretation','Rowwad Translation Center, version 1.0.22. Source: QuranEnc.com. The original translation and footnotes are preserved offline.','QuranEnc edition','https://quranenc.com/en/browse/english_rwwad']]:[]),
     ['Arabic typography','QPC Hafs renders the ayat offline. Amiri Quran is used for headings. Surah and juz metadata comes from Tanzil.','QPC font licence','QPC-FONT-LICENSE.txt'],
     ['Connected study','Muhammad Usman Buttar began this research project in 2015. Its prophetic narratives, timelines and themes form a selective editorial index. Some ayat appear under several themes. Each entry links to its source passages.','Dataset licence','DATA-LICENSE.txt']
   ];
@@ -272,6 +301,7 @@ function render() {
   }
 }
 function redrawVerses() {
+  closeRecitation();
   const active=document.activeElement;
   for (const el of document.querySelectorAll('.verse')) el.outerHTML=verse(index.byRef.get(el.dataset.ref));
   if(active?.isConnected) active.focus({preventScroll:true});
@@ -314,7 +344,8 @@ document.addEventListener('input',e=>{
   if(e.target.id==='find-query'){const q=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>updateSearch(q),120);}
 });
 document.addEventListener('change',e=>{
-  if(e.target.id==='language'){language=e.target.value;write('language',language);redrawVerses();}
+  if(e.target.id==='language'&&['ar','ur','en','both'].includes(e.target.value)){language=e.target.value;write('language',language);redrawVerses();}
+  if(e.target.id==='english-edition'&&db.rowwad&&['pickthall','rowwad','compare'].includes(e.target.value)){englishEdition=e.target.value;write('english-edition',englishEdition);redrawVerses();}
 });
 document.addEventListener('submit', e=>{
   if(e.target.id!=='jump')return;e.preventDefault();
@@ -343,7 +374,13 @@ async function boot(){
     const files=await Promise.all(['arabic','english','urdu','metadata'].map(async name=>{
       const response=await fetch('./'+name+'.json');if(!response.ok)throw Error(name);return response.json();
     }));
-    db={ar:files[0],en:files[1],ur:files[2]};meta=files[3];index=makeIndex(db,meta);related=new Map();
+    db={ar:files[0],en:files[1],ur:files[2]};meta=files[3];
+    try {
+      const response=await fetch('./quranenc/english_rwwad.json');
+      if(!response.ok)throw Error('Rowwad unavailable');
+      db.rowwad=verifyEdition(await response.json(),db.ar,ROWWAD);
+    } catch(error) {console.warn('Optional QuranEnc edition unavailable; core reader preserved.');}
+    index=makeIndex(db,meta);related=new Map();
     for(const t of topics)for(const ref of expandReferences(t.refs,db.ar)){if(!related.has(ref))related.set(ref,[]);related.get(ref).push(t);}
     restore();render();
     if('serviceWorker' in navigator && ['http:','https:'].includes(location.protocol) && !window.Capacitor?.isNativePlatform?.()){

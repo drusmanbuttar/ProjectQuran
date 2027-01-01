@@ -70,6 +70,16 @@ with TemporaryDirectory() as profile:
         el('#reader-settings summary').click()
         Select(el('#language')).select_by_value('ar')
         assert not driver.find_elements(By.CSS_SELECTOR,'.verse .translation')
+        Select(el('#language')).select_by_value('both')
+        Select(el('#english-edition')).select_by_value('compare')
+        assert el('[data-ref="2:38"] [data-edition="english_rwwad"] .edition-credit').text.endswith('Source: QuranEnc.com')
+        assert 'v1.1.3' in el('[data-ref="2:38"] [data-edition="urdu_junagarhi"] .edition-credit').text
+        assert el('[data-ref="2:38"] [data-edition="pickthall"]').is_displayed()
+        for width,height in [(320,700),(390,844),(768,1024),(1280,800)]:
+            driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',dict(width=width,height=height,deviceScaleFactor=1,mobile=False))
+            fit()
+        Select(el('#english-edition')).select_by_value('rowwad')
+        Select(el('#language')).select_by_value('ar')
         el('[data-size="2"]').click()
         assert '36' in el('.zoom output').text
         el('#reader-settings summary').click()
@@ -89,6 +99,11 @@ with TemporaryDirectory() as profile:
         driver.refresh()
         wait.until(lambda _: driver.find_elements(By.CSS_SELECTOR,'[data-ref="114:6"]'))
         assert el('.arabic').text.strip()
+        el('#reader-settings summary').click()
+        Select(el('#language')).select_by_value('both')
+        Select(el('#english-edition')).select_by_value('compare')
+        assert el('[data-ref="114:6"] [data-edition="english_rwwad"]').is_displayed()
+        assert el('[data-ref="114:6"] [data-edition="urdu_junagarhi"]').is_displayed()
         print('PASS: rendered 320/390/768/1280px layouts, mode switch, migrated reading pin and bookmarks, Arabic reference, reader settings, study routes and offline restart.')
     finally:
         driver.quit()

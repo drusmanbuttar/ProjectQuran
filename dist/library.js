@@ -36,7 +36,7 @@ export function makeIndex(db, meta) {
     for (const entry of db.ar[s]) {
       const v = entry.verse, ref = s + ':' + v;
       if (starts.has(ref)) byJuz[++juz] = [];
-      const row = {ref, s, v, juz, audioNumber: verses.length + 1, ar:entry.text, en:db.en[s][v-1].text, ur:db.ur[s][v-1].text};
+      const row = {ref, s, v, juz, audioNumber: verses.length + 1, ar:entry.text, en:db.en[s][v-1].text, ur:db.ur[s][v-1].text, urFootnotes:db.ur[s][v-1].footnotes, rowwad:db.rowwad?.[s]?.[v-1]?.text, rowwadFootnotes:db.rowwad?.[s]?.[v-1]?.footnotes};
       verses.push(row); byRef.set(ref, row); byJuz[juz].push(row); bySurah[s].push(row);
     }
   }
@@ -52,7 +52,7 @@ export function findPassages(query, db, index, meta) {
     [c.name, c.translation, c.transliteration].some(name => fold(name).includes(q)));
   if (q.length < 2 || /^\d+$/.test(q)) return {chapters, verses:[]};
   const verses = index.verses.filter(row => {
-    row.searchText ??= [row.ar, row.en, row.ur].map(fold).join('\n');
+    row.searchText ??= [row.ar, row.en, row.ur, row.rowwad].filter(x=>typeof x==='string').map(fold).join('\n');
     return row.searchText.includes(q);
   });
   return {chapters, verses};
